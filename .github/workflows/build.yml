@@ -94,8 +94,8 @@ jobs:
     - name: Upload artifact
       uses: actions/upload-artifact@v7
       with:
-        name: ${{ env.DMG_TITLE }}
         path: build_artifacts/${{ env.DMG_NAME }}
+        archive: false
 
     - name: Upload to release
       if: github.event_name == 'release'
