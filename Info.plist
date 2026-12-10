@@ -4,7 +4,5 @@
 <dict>
 	<key>CFBundleIconFile</key>
 	<string>DaemonSlayer</string>
-	<key>NSAppBundlesUsageDescription</key>
-	<string>Daemon Slayer unloads launch agents and daemons and moves their .plist files to the Trash. It only reads other apps to show which app a job belongs to, and never changes or deletes any app.</string>
 </dict>
 </plist>

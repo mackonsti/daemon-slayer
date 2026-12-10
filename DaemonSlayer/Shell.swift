@@ -10,18 +10,23 @@ private let SHELL_ALLOWED_TOOLS: Set<String> = [TOOL_LAUNCHCTL, TOOL_CODESIGN, T
 private let SHELL_ENV_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 private let SHELL_ENV_LANG = "en_US.UTF-8"
 private let SHELL_DEFAULT_TIMEOUT_SECONDS: TimeInterval = 15
-private let SHELL_POLL_INTERVAL_MICROSECONDS: useconds_t = 20_000
 private let SHELL_TERMINATE_GRACE_SECONDS = 2
 private let SHELL_STATUS_LAUNCH_FAILED: Int32 = -1
 private let SHELL_STATUS_TIMED_OUT: Int32 = -2
 private let SHELL_MSG_NOT_ALLOWED = "Refusing to run non-allowlisted tool %@"
-private let SHELL_MSG_TIMED_OUT = "Timed out after %@s"
+private let SHELL_MSG_TIMED_OUT = "Timed-out after %@s"
 private let SHELL_SINGLE_QUOTE = "'"
 private let SHELL_ESCAPED_SINGLE_QUOTE = "'\\''"
 private let APPLESCRIPT_QUOTE = "\""
 private let APPLESCRIPT_ESCAPED_QUOTE = "\\\""
 private let APPLESCRIPT_BACKSLASH = "\\"
 private let APPLESCRIPT_ESCAPED_BACKSLASH = "\\\\"
+
+// Administrator step: one standard macOS password dialog, with our own text in it
+private let APPLESCRIPT_ADMIN_FORMAT = "do shell script %@ with administrator privileges with prompt %@ without altering line endings"
+private let OSASCRIPT_EXPRESSION_FLAG = "-e"
+private let ADMIN_TIMEOUT_SECONDS: TimeInterval = 300
+private let APPLESCRIPT_USER_CANCELLED = "-128"   // AppleScript error number for "User canceled"
 
 /// Minimal, guarded process runner.
 /// - Only allowlisted absolute executable paths are accepted (no PATH lookup, no shell).
@@ -48,6 +53,10 @@ enum Shell {
         process.standardOutput = outPipe
         process.standardError = errPipe
         process.standardInput = FileHandle.nullDevice
+        // Exit is signalled the moment it happens (no polling; waitUntilExit() would add up to
+        // ~50 ms per call on a background thread, which made every scan many times slower).
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
 
         do { try process.run() } catch {
             return Result(status: SHELL_STATUS_LAUNCH_FAILED, stdout: "", stderr: error.localizedDescription)
@@ -61,19 +70,29 @@ enum Shell {
         group.enter()
         DispatchQueue.global().async { errData = errPipe.fileHandleForReading.readDataToEndOfFile(); group.leave() }
 
-        let deadline = Date().addingTimeInterval(timeout)
-        while process.isRunning && Date() < deadline { usleep(SHELL_POLL_INTERVAL_MICROSECONDS) }
-        if process.isRunning {
+        if exited.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
             _ = group.wait(timeout: .now() + .seconds(SHELL_TERMINATE_GRACE_SECONDS))
             return Result(status: SHELL_STATUS_TIMED_OUT, stdout: "",
                           stderr: String(format: SHELL_MSG_TIMED_OUT, String(Int(timeout))))
         }
-        process.waitUntilExit()
         group.wait()
         return Result(status: process.terminationStatus,
                       stdout: String(decoding: outData, as: UTF8.self),
                       stderr: String(decoding: errData, as: UTF8.self))
+    }
+
+    /// Runs a shell script as root behind the standard macOS administrator password dialog,
+    /// whose main text is `prompt`. Shared by Remove and Enable/Disable. The script must quote
+    /// every argument with `quote(_:)`; it reaches osascript as one escaped AppleScript literal.
+    static func runAsAdmin(_ script: String, prompt: String) -> Result {
+        let apple = String(format: APPLESCRIPT_ADMIN_FORMAT, appleScriptLiteral(script), appleScriptLiteral(prompt))
+        return run(TOOL_OSASCRIPT, [OSASCRIPT_EXPRESSION_FLAG, apple], timeout: ADMIN_TIMEOUT_SECONDS)
+    }
+
+    /// true if a runAsAdmin result means the user pressed Cancel in the password dialog.
+    static func wasCancelled(_ r: Result) -> Bool {
+        r.status != 0 && r.stderr.contains(APPLESCRIPT_USER_CANCELLED)
     }
 
     /// POSIX single-quote escaping: abc'd -> 'abc'\''d'

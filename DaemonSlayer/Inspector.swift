@@ -10,6 +10,7 @@ private let ROW_SIZE           = "Size"
 private let ROW_MODIFIED       = "Modified"
 private let ROW_DOMAIN         = "Domain"
 private let ROW_STATE          = "State"
+private let ROW_DISABLED       = "Disabled"
 private let ROW_PID            = "PID"
 private let ROW_RUNS           = "Runs"
 private let ROW_LAST_EXIT      = "Last exit"
@@ -32,7 +33,8 @@ private let VALUE_NONE              = "—"
 private let VALUE_UNKNOWN           = "?"
 private let VALUE_YES               = "Yes"
 private let VALUE_NO                = "No"
-private let VALUE_NOT_LOADED        = "Not loaded"
+private let VALUE_NOT_LOADED        = "Not in use (not loaded in launchd)"
+private let VALUE_DISABLED          = "Yes — launchd will not load it until it is enabled again"
 private let VALUE_NOT_SIGNED        = "Not signed"
 private let VALUE_ADHOC_SIGNED      = "Ad-hoc (no developer identity)"
 private let VALUE_INVALID_FORMAT    = "No — %@"
@@ -107,6 +109,7 @@ enum Inspector {
                 d.rows.append((ROW_STATE, VALUE_NOT_LOADED))
             }
         }
+        if item.isDisabled { d.rows.append((ROW_DISABLED, VALUE_DISABLED)) }
         if let v = item.runAtLoad { d.rows.append((ROW_RUN_AT_LOAD, v ? VALUE_YES : VALUE_NO)) }
         if let v = item.keepAlive { d.rows.append((ROW_KEEP_ALIVE, v)) }
         if let v = item.schedule { d.rows.append((ROW_TRIGGER, v)) }
@@ -120,7 +123,7 @@ enum Inspector {
         if !item.associatedBundleIDs.isEmpty {
             d.rows.append((ROW_ASSOCIATED_APP, item.associatedBundleIDs.joined(separator: LIST_SEPARATOR)))
         }
-        guard !item.binaryMissing else { return d }
+        guard !LaunchItem.isProgramMissing(program) else { return d }   // checked live (background thread)
 
         // Enclosing .app bundle, if any
         if let range = program.range(of: APP_BUNDLE_MARKER, options: .backwards) {

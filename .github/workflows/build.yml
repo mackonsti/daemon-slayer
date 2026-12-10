@@ -24,6 +24,9 @@ jobs:
     runs-on: macos-latest
 
     steps:
+    - name: Configure git
+      run: git config --global init.defaultBranch main
+
     - name: Checkout repository
       uses: actions/checkout@v5
 
@@ -89,7 +92,7 @@ jobs:
         echo "DMG_NAME=$DMG_NAME" >> "$GITHUB_ENV"
 
     - name: Upload artifact
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ env.DMG_TITLE }}
         path: build_artifacts/${{ env.DMG_NAME }}

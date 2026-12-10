@@ -31,6 +31,12 @@ private let LAUNCHCTL_PRINT = "print"
 private let LAUNCHCTL_TIMEOUT_SECONDS: TimeInterval = 5
 private let LAUNCHCTL_SERVICE_PATH_FORMAT = "%@/%@"  // domain/label
 private let LAUNCHCTL_KEY_PID = "pid"
+/// `launchctl print-disabled <domain>` lists overrides as: "<label>" => disabled|enabled
+/// (macOS 11 writes true|false instead).
+private let LAUNCHCTL_PRINT_DISABLED = "print-disabled"
+private let DISABLED_LINE_SEPARATOR = " => "
+private let DISABLED_VALUES: Set<String> = ["disabled", "true"]
+private let LABEL_QUOTE: Character = "\""
 /// `launchctl print` writes top-level properties as "<TAB>key = value".
 private let LAUNCHCTL_LINE_PREFIX = "\t"
 private let LAUNCHCTL_LINE_SEPARATOR = " = "
@@ -73,7 +79,14 @@ enum Scanner {
             let state = runtimeState(for: snapshot[i])
             lock.lock(); states[i] = state; lock.unlock()
         }
-        for i in items.indices { items[i].state = states[i] }
+        // One call per scan lists every job switched off with `launchctl disable`
+        // (also what System Settings › Login Items does on macOS 13+).
+        let disabled = disabledLabels(domain: category.launchDomain)
+        for i in items.indices {
+            items[i].state = states[i]
+            items[i].isDisabled = items[i].label.map(disabled.contains) ?? false
+            items[i].binaryMissing = LaunchItem.isProgramMissing(items[i].program)
+        }
         return items
     }
 
@@ -138,6 +151,20 @@ enum Scanner {
     static func printService(label: String, domain: String) -> Shell.Result {
         Shell.run(TOOL_LAUNCHCTL, [LAUNCHCTL_PRINT, String(format: LAUNCHCTL_SERVICE_PATH_FORMAT, domain, label)],
                   timeout: LAUNCHCTL_TIMEOUT_SECONDS)
+    }
+
+    /// Labels launchd keeps disabled in this domain (they will not load until enabled again).
+    static func disabledLabels(domain: String) -> Set<String> {
+        let r = Shell.run(TOOL_LAUNCHCTL, [LAUNCHCTL_PRINT_DISABLED, domain], timeout: LAUNCHCTL_TIMEOUT_SECONDS)
+        guard r.status == 0 else { return [] }
+        var labels = Set<String>()
+        for line in r.stdout.split(separator: "\n") {
+            let parts = line.components(separatedBy: DISABLED_LINE_SEPARATOR)
+            guard parts.count == 2,
+                  DISABLED_VALUES.contains(parts[1].trimmingCharacters(in: .whitespaces)) else { continue }
+            labels.insert(parts[0].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: String(LABEL_QUOTE))))
+        }
+        return labels
     }
 
     /// Is the job (still) known to launchd?

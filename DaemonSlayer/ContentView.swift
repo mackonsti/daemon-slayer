@@ -3,8 +3,14 @@ import SwiftUI
 // MARK: - Constants
 
 // List
-private let TEXT_POPULATING = "Populating list, please wait..."
+private let TEXT_POPULATING = "Populating list, please wait…"
 private let TEXT_NO_ITEMS = "No items"
+private let TEXT_NO_MATCHES = "No matches"
+
+// Search field (full width, under the title bar)
+private let SEARCH_PLACEHOLDER = "Search"
+private let SEARCH_TOP_PADDING: CGFloat = 10
+private let SEARCH_BOTTOM_PADDING: CGFloat = 4
 private let EMPTY_SECTION_INDENT: CGFloat = 26
 
 // Section header
@@ -25,13 +31,25 @@ private let ROW_VERTICAL_PADDING: CGFloat = 1
 private let ROW_TRAILING_MIN_SPACER: CGFloat = 8
 private let STATUS_DOT_SIZE: CGFloat = 8
 private let STATUS_DOT_NOT_LOADED_OPACITY: Double = 0.4
+
 private let SYMBOL_PROTECTED = "lock.fill"
 private let SYMBOL_MISSING_BINARY = "exclamationmark.triangle.fill"
 private let SYMBOL_PARSE_ERROR = "xmark.octagon.fill"
-private let SYMBOL_INFO = "info.circle"
-private let HELP_PROTECTED = "Apple system job — protected"
-private let WARNING_TOOLTIP_SEPARATOR = "\n"  // between several problems in the row's ⚠ tooltip
+private let SYMBOL_DISABLED = "nosign"
+
+// Right-click menu on a row
+private let MENU_ENABLE = "Enable"
+private let MENU_DISABLE = "Disable"
+// Shown instead of Enable / Disable (greyed, not clickable) when a job's status cannot be changed
+private let MENU_CANNOT_CHANGE = "Cannot change status:"
+private let MENU_REASON_NO_LABEL = "Entry has no \"Label\" key"
+private let MENU_REASON_UNREADABLE = "Plist cannot be read"
+private let MENU_REASON_APPLE = "Apple system job"
+private let HELP_DISABLED = "Disabled in launchd: it will not load until enabled again (launchctl enable, or System Settings → Login Items)"
 private let HELP_INFO = "Show details"
+private let HELP_PROTECTED = "Apple system job — protected"
+private let SYMBOL_INFO = "info.circle"
+private let WARNING_TOOLTIP_SEPARATOR = "\n"  // between several problems in the row's ⚠ tooltip
 
 // Bottom bar
 private let BUTTON_REMOVE = "Remove"
@@ -57,18 +75,22 @@ private let LEGEND_DOT_TEXT_GAP = " "  // between a dot and its word
 private let LEGEND_ITEM_GAP = "    "  // between the three entries
 private let LEGEND_TEXT_RUNNING = "Running"
 private let LEGEND_TEXT_IDLE = "Idle"
-private let LEGEND_TEXT_NOT_LOADED = "Not loaded"
-private let LEGEND_HELP = "Running: has a live process.  Idle: loaded, waiting for its trigger.  Not loaded: launchd does not know the job."
+private let LEGEND_TEXT_NOT_LOADED = "Not in use"
+private let LEGEND_HELP = "• Running: has a live process.\n• Idle: loaded, waiting for its trigger.\n• Not in use: launchd has not loaded this job (disabled, stopped, added since login, or unusable)."
 
 // Remove confirmation (one item)
 private let CONFIRM_TITLE_FORMAT = "Remove %@ item%@?"
-private let CONFIRM_MESSAGE_FORMAT = "Each job will be unloaded and its plist moved to the Trash. Items in /Library need your administrator password.\n\n%@"
+private let CONFIRM_MESSAGE = "Each job will be unloaded and its plist moved to the Trash; items in /Library need your administrator password."
 private let CONFIRM_MAX_LISTED_NAMES = 12
 private let CONFIRM_MORE_FORMAT = "\n… and %@ more"
 private let PLURAL_SUFFIX = "s"
 private let SINGULAR_COUNT = 1
 private let NAME_LIST_SEPARATOR = "\n"
 private let BUTTON_CANCEL = "Cancel"
+// File-name list, shown in the alert's accessory view (its own block above the buttons).
+// NSAlert makes itself at least as wide as its accessory view, so the list sets the dialog's
+// width: each name on one line, up to this maximum; longer names are shortened in the middle.
+private let CONFIRM_LIST_MAX_WIDTH: CGFloat = 480
 
 // Remove confirmation (more than one item)
 private let MULTI_CONFIRM_THRESHOLD = 1   // a warning is shown when more than this many are ticked
@@ -88,22 +110,26 @@ private let ISSUES_TITLE = "Some items need attention"
 private let ISSUES_SUBTITLE = "The other selected items were removed normally."
 private let ISSUES_PREFIX_WARNING = "Warning: "
 private let ISSUES_PREFIX_FAILED = "Not removed: "
-private let BUTTON_OK = "OK"
+private let ISSUES_PREFIX_FAILED_CHANGE = "Not changed: "   // Enable / Disable
+private let BUTTON_ACKNOWLEDGE = "Acknowledge"   // closes the issues sheet (Return)
 private let ISSUES_WIDTH: CGFloat = 520
 private let ISSUES_PADDING: CGFloat = 16
 private let ISSUES_SPACING: CGFloat = 10
 private let ISSUE_LINE_SPACING: CGFloat = 2
-private let ISSUES_LIST_MIN_HEIGHT: CGFloat = 120
+/// The list grows with its entries up to this height, then scrolls.
 private let ISSUES_LIST_MAX_HEIGHT: CGFloat = 320
 
 private func plural(_ n: Int) -> String { n == SINGULAR_COUNT ? "" : PLURAL_SUFFIX }
 
 struct ContentView: View {
     @ObservedObject var store: Store
-    @State private var collapsed: Set<Int> = []
 
     var body: some View {
         VStack(spacing: 0) {
+            SearchField(text: $store.filter)
+                .padding(.horizontal, BOTTOM_BAR_PADDING)
+                .padding(.top, SEARCH_TOP_PADDING)
+                .padding(.bottom, SEARCH_BOTTOM_PADDING)
             List {
                 if !store.hasLoaded {
                     Text(TEXT_POPULATING).foregroundColor(.secondary)
@@ -111,10 +137,10 @@ struct ContentView: View {
                     ForEach(Category.allCases) { category in
                         Section(header: SectionHeader(store: store, category: category,
                                                       isCollapsed: collapsedBinding(category))) {
-                            if !collapsed.contains(category.id) {
-                                let rows = store.items[category] ?? []
+                            if !store.collapsed.contains(category.id) {
+                                let rows = store.visibleItems(category)
                                 if rows.isEmpty {
-                                    Text(TEXT_NO_ITEMS)
+                                    Text(store.isFiltering ? TEXT_NO_MATCHES : TEXT_NO_ITEMS)
                                         .foregroundColor(.secondary)
                                         .padding(.leading, EMPTY_SECTION_INDENT)
                                 }
@@ -129,6 +155,10 @@ struct ContentView: View {
             // Inset style: uniform rows, and section headers without the hover-only disclosure arrow
             // (we draw our own, always-visible chevron instead).
             .listStyle(InsetListStyle())
+            // A new search shows a freshly built list (scrolled to the top) instead of SwiftUI
+            // animating rows in and out: bringing many rows back at once (deleting letters, Esc)
+            // otherwise trips NSTableView's "reentrant operation" warning.
+            .id(store.filter)
 
             Divider()
 
@@ -158,7 +188,7 @@ struct ContentView: View {
                     Text(BUTTON_CLOSE).frame(width: Self.buttonLabelWidth)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(store.isRemoving)
+                .disabled(store.isModifying)
                 .fixedSize()
             }
             .padding(BOTTOM_BAR_PADDING)
@@ -166,7 +196,11 @@ struct ContentView: View {
         // Min/max sizes are owned by the NSWindow (see DaemonSlayerApp.swift), not by SwiftUI.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .sheet(isPresented: $store.showIssues) {
-            IssuesView(issues: store.issues) { store.showIssues = false }
+            IssuesView(issues: store.issues,
+                       subtitle: store.othersSucceeded ? ISSUES_SUBTITLE : nil,
+                       failedPrefix: store.issuesFromRemoval ? ISSUES_PREFIX_FAILED : ISSUES_PREFIX_FAILED_CHANGE) {
+                store.showIssues = false
+            }
         }
     }
 
@@ -204,23 +238,38 @@ struct ContentView: View {
         alert.alertStyle = .warning
         if targets.count > MULTI_CONFIRM_THRESHOLD {
             alert.messageText = MULTI_CONFIRM_MESSAGE
-            alert.informativeText = list
             alert.addButton(withTitle: BUTTON_YES)   // first button = default (Return)
             alert.addButton(withTitle: BUTTON_NO)    // second button = Esc
         } else {
             alert.messageText = String(format: CONFIRM_TITLE_FORMAT, String(names.count), plural(names.count))
-            alert.informativeText = String(format: CONFIRM_MESSAGE_FORMAT, list)
+            alert.informativeText = CONFIRM_MESSAGE
             alert.addButton(withTitle: BUTTON_REMOVE)
             alert.addButton(withTitle: BUTTON_CANCEL)
         }
+        alert.accessoryView = Self.nameList(list)
         if alert.runModal() == .alertFirstButtonReturn {
             store.remove(targets)
         }
     }
 
+    /// The file names as a selectable label, one per line, in a small monospaced font.
+    /// Sized by AppKit to its text; capped at CONFIRM_LIST_MAX_WIDTH, beyond which each line
+    /// is shortened in the middle instead of wrapping.
+    private static func nameList(_ text: String) -> NSTextField {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingMiddle
+        let font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        let label = NSTextField(labelWithAttributedString: NSAttributedString(
+            string: text, attributes: [.font: font, .paragraphStyle: style, .foregroundColor: NSColor.labelColor]))
+        label.isSelectable = true
+        label.sizeToFit()
+        if label.frame.width > CONFIRM_LIST_MAX_WIDTH { label.setFrameSize(NSSize(width: CONFIRM_LIST_MAX_WIDTH, height: label.frame.height)) }
+        return label
+    }
+
     private func collapsedBinding(_ category: Category) -> Binding<Bool> {
-        Binding(get: { collapsed.contains(category.id) },
-                set: { if $0 { collapsed.insert(category.id) } else { collapsed.remove(category.id) } })
+        Binding(get: { store.collapsed.contains(category.id) },
+                set: { if $0 { store.collapsed.insert(category.id) } else { store.collapsed.remove(category.id) } })
     }
 }
 
@@ -230,7 +279,7 @@ struct SectionHeader: View {
     @Binding var isCollapsed: Bool
 
     var body: some View {
-        let count = store.items[category]?.count ?? 0
+        let count = store.visibleItems(category).count
         HStack(spacing: HEADER_SPACING) {
             Toggle("", isOn: Binding(get: { store.allSelected(category) },
                                      set: { store.setAll(category, $0) }))
@@ -238,6 +287,7 @@ struct SectionHeader: View {
                 .labelsHidden()
                 .disabled(count == 0 || store.isBusy)
                 .help(String(format: HELP_SELECT_ALL_FORMAT, category.displayPath))
+                .accessibilityLabel(Text(String(format: HELP_SELECT_ALL_FORMAT, category.displayPath)))
             Text(category.title).font(.headline)
             Text(category.displayPath)
                 .font(.caption)
@@ -252,6 +302,7 @@ struct SectionHeader: View {
             }
             .buttonStyle(BorderlessButtonStyle())
             .help(isCollapsed ? HELP_EXPAND : HELP_COLLAPSE)
+            .accessibilityLabel(Text(isCollapsed ? HELP_EXPAND : HELP_COLLAPSE))
         }
     }
 }
@@ -269,6 +320,7 @@ struct ItemRow: View {
                 .toggleStyle(CheckboxToggleStyle())
                 .labelsHidden()
                 .disabled(item.isProtected || store.isBusy)
+                .accessibilityLabel(Text(item.fileName))   // VoiceOver: "<file name>, checkbox"
 
             Circle()
                 .fill(stateColor(item.state))
@@ -280,6 +332,9 @@ struct ItemRow: View {
                 .truncationMode(.middle)
                 .foregroundColor(item.isProtected ? .secondary : .primary)
 
+            if item.isDisabled {
+                Image(systemName: SYMBOL_DISABLED).foregroundColor(.red).help(HELP_DISABLED)
+            }
             if item.isProtected {
                 Image(systemName: SYMBOL_PROTECTED).foregroundColor(.secondary).help(HELP_PROTECTED)
             }
@@ -301,14 +356,44 @@ struct ItemRow: View {
             .buttonStyle(BorderlessButtonStyle())
             .disabled(info.isLoading)
             .help(HELP_INFO)
+            .accessibilityLabel(Text(HELP_INFO))
             .popover(isPresented: $showInfo, arrowEdge: .trailing) {
                 InfoView(item: item, details: info.details)
             }
         }
         .padding(.vertical, ROW_VERTICAL_PADDING)
+        .contextMenu { jobMenu }
+    }
+
+    /// Right-click menu: Enable / Disable this one job, plain text items (no icons, same on every
+    /// macOS version). Only the one that makes sense is active. A job whose status can never be
+    /// changed gets two greyed lines saying why, instead.
+    @ViewBuilder private var jobMenu: some View {
+        if let reason = cannotChangeReason {
+            Text(MENU_CANNOT_CHANGE)
+            Text(reason)
+        } else {
+            let idle = !store.isBusy   // nothing while other work runs
+            Button(MENU_ENABLE) { store.setEnabled(item, true) }
+                // Disabled, or simply not in use right now: enabling loads it.
+                .disabled(!idle || !(item.isDisabled || item.state == .notLoaded))
+            Divider()
+            Button(MENU_DISABLE) { store.setEnabled(item, false) }
+                .disabled(!idle || item.isDisabled)
+        }
+    }
+
+    /// Why launchctl can never enable/disable this job (it needs a readable plist with a Label;
+    /// Apple jobs are never changed), or nil if it can.
+    private var cannotChangeReason: String? {
+        if item.parseError != nil { return MENU_REASON_UNREADABLE }
+        if item.label == nil { return MENU_REASON_NO_LABEL }
+        if item.isProtected { return MENU_REASON_APPLE }
+        return nil
     }
 
 }
+
 
 /// The one place state colours are defined; rows and the legend both use it, so they always match.
 func stateColor(_ state: RuntimeState) -> Color {
@@ -367,8 +452,10 @@ struct InfoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: INFO_SPACING) {
+            // Title centred across the popover (long names wrap, each line centred).
             Text(item.fileName).font(.headline)
-            Divider()
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
             ForEach(details.warnings, id: \.self) { w in
                 Label(w, systemImage: SYMBOL_MISSING_BINARY)
                     .foregroundColor(.orange)
@@ -398,40 +485,95 @@ struct InfoView: View {
 
 struct IssuesView: View {
     let issues: [RemovalIssue]
+    let subtitle: String?
+    let failedPrefix: String
     let dismiss: () -> Void
+    /// Height of all entries, measured; the scroll area takes exactly this (up to the maximum).
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: ISSUES_SPACING) {
             Label(ISSUES_TITLE, systemImage: SYMBOL_MISSING_BINARY)
                 .font(.headline)
                 .foregroundColor(.orange)
-            Text(ISSUES_SUBTITLE)
-                .font(.callout).foregroundColor(.secondary)
+            if let subtitle = subtitle {
+                Text(subtitle).font(.callout).foregroundColor(.secondary)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: ISSUES_SPACING) {
-                    ForEach(issues) { issue in
+                    ForEach(Array(issues.enumerated()), id: \.element.id) { index, issue in
+                        if index > 0 { Divider() }   // between entries only
                         VStack(alignment: .leading, spacing: ISSUE_LINE_SPACING) {
-                            Text(issue.path).font(.system(.callout, design: .monospaced))
+                            Text(issue.path).font(Font.callout.weight(.medium))
                                 .textSelectionIfAvailable()
-                            Text((issue.partial ? ISSUES_PREFIX_WARNING : ISSUES_PREFIX_FAILED) + issue.reason)
+                            Text((issue.partial ? ISSUES_PREFIX_WARNING : failedPrefix) + issue.reason)
                                 .font(.callout)
                                 .foregroundColor(issue.partial ? .secondary : .red)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Divider()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: IssuesListHeightKey.self, value: g.size.height)
+                })
             }
-            .frame(minHeight: ISSUES_LIST_MIN_HEIGHT, maxHeight: ISSUES_LIST_MAX_HEIGHT)
+            .frame(height: min(listHeight, ISSUES_LIST_MAX_HEIGHT))
+            .onPreferenceChange(IssuesListHeightKey.self) { listHeight = $0 }
             HStack {
                 Spacer()
-                Button(BUTTON_OK, action: dismiss).keyboardShortcut(.defaultAction)
+                Button(BUTTON_ACKNOWLEDGE, action: dismiss).keyboardShortcut(.defaultAction)
             }
         }
         .padding(ISSUES_PADDING)
         .frame(width: ISSUES_WIDTH)
     }
+}
+
+/// AppKit's search field: rounded, grey magnifying glass, "Search" placeholder and a clear (×) button,
+/// on every macOS version (SwiftUI's `.searchable` needs macOS 12 and a toolbar).
+struct SearchField: NSViewRepresentable {
+    @Binding var text: String
+
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = NSSearchField()
+        field.placeholderString = SEARCH_PLACEHOLDER
+        field.sendsSearchStringImmediately = true
+        field.delegate = context.coordinator
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.changed(_:))   // the × button
+        return field
+    }
+
+    func updateNSView(_ field: NSSearchField, context: Context) {
+        context.coordinator.text = $text
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
+        var text: Binding<String>
+        init(text: Binding<String>) { self.text = text }
+        func controlTextDidChange(_ note: Notification) {
+            if let field = note.object as? NSSearchField { publish(field.stringValue) }
+        }
+        @objc func changed(_ field: NSSearchField) { publish(field.stringValue) }
+
+        /// Hands the text to SwiftUI on the next run-loop turn, outside AppKit's text handling,
+        /// so the list never updates inside another update (NSTableView reentrancy warning).
+        private func publish(_ value: String) {
+            DispatchQueue.main.async {
+                if self.text.wrappedValue != value { self.text.wrappedValue = value }
+            }
+        }
+    }
+}
+
+/// Carries the measured height of the issues list up to IssuesView.
+private struct IssuesListHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 extension View {

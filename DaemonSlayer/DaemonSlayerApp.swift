@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 // MARK: - Constants
@@ -20,6 +21,8 @@ private let KEY_CODE_PAGE_UP: UInt16 = 116
 private let KEY_CODE_PAGE_DOWN: UInt16 = 121
 private let KEY_CODE_HOME: UInt16 = 115
 private let KEY_CODE_END: UInt16 = 119
+private let KEY_CODE_RETURN: UInt16 = 36
+private let KEY_CODE_KEYPAD_ENTER: UInt16 = 76
 /// Page Up/Down keep this much of the previous page visible, for orientation.
 private let PAGE_SCROLL_OVERLAP: CGFloat = 24
 
@@ -32,12 +35,18 @@ private let MENU_SHOW_ALL = "Show All"
 private let KEY_QUIT = "q"
 private let KEY_HIDE = "h"
 private let KEY_NONE = ""
+private let MENU_OPEN_LOGIN_ITEMS = "Open Login Items"
+private let KEY_LOGIN_ITEMS = "l"   // with Shift: ⇧⌘L
+/// macOS 11–12: System Preferences › Users & Groups (Login Items is a tab there).
+private let USERS_GROUPS_PANE_URL = "x-apple.systempreferences:com.apple.preferences.users"
 
 /// AppKit lifecycle (rather than SwiftUI `App`) so the menu bar and window behaviour
 /// can be controlled exactly on every macOS version from 11 onwards.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow!
     private let store = Store()
+    /// Token of the key monitor; kept so the monitor is owned for the app's lifetime.
+    private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = buildMenu()
@@ -97,33 +106,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Every way of quitting (Close, Esc, Return, ⌘Q, the menu) ends up here: refused while a
     /// removal runs, so it can never be cut off halfway.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !store.isRemoving else { NSSound.beep(); return .terminateCancel }
+        guard !store.isModifying else { NSSound.beep(); return .terminateCancel }
         return .terminateNow
     }
 
     /// The red close button is blocked the same way.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard !store.isRemoving else { NSSound.beep(); return false }
+        guard !store.isModifying else { NSSound.beep(); return false }
         return true
     }
 
     /// Keys handled for the main window, whatever control has keyboard focus:
-    ///  • Esc quits (refused by applicationShouldTerminate during a removal);
-    ///  • Page Up / Page Down / Home / End scroll the file list, no click into it needed.
+    ///  • Esc clears the search if it has text, otherwise quits (refused during a removal);
+    ///  • Return while typing a search is swallowed, so it never hits the default Close button;
+    ///  • Page Up / Page Down scroll the file list, no click into it needed; Home / End too,
+    ///    except while typing in the search field, where they move the text cursor.
     /// Left alone while a sheet is open on the window and in other windows (popovers, alerts),
     /// so those keep their normal behaviour, e.g. Esc closes them first.
     private func installKeyHandler() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self,
                   event.window === self.window,
                   self.window.attachedSheet == nil else { return event }
             // Page keys arrive with the Function flag set; ignore it but refuse real modifiers.
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
             guard mods.isEmpty else { return event }
+            // The search field's text editor has focus.
+            let typing = self.window.firstResponder is NSText
             switch event.keyCode {
             case KEY_CODE_ESCAPE:
-                NSApp.terminate(nil)
+                if !self.store.filter.isEmpty { self.store.filter = "" } else { NSApp.terminate(nil) }
                 return nil
+            case KEY_CODE_RETURN, KEY_CODE_KEYPAD_ENTER:
+                return typing && !self.store.filter.isEmpty ? nil : event
+            case KEY_CODE_HOME where typing, KEY_CODE_END where typing:   // "where" binds per pattern
+                return event
             case KEY_CODE_PAGE_UP, KEY_CODE_PAGE_DOWN, KEY_CODE_HOME, KEY_CODE_END:
                 return self.scrollList(for: event.keyCode) ? nil : event
             default:
@@ -190,6 +207,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Blocks zoom from the title-bar double-click and the Window menu as well.
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
 
+    /// System Settings › General › Login Items (macOS 13+, through Apple's own call, which follows
+    /// any renaming); on macOS 11–12 the Users & Groups pane, whose Login Items tab is one click away.
+    @objc private func openLoginItems(_ sender: Any?) {
+        if #available(macOS 13.0, *) {
+            SMAppService.openSystemSettingsLoginItems()
+        } else if let url = URL(string: USERS_GROUPS_PANE_URL) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     private func buildMenu() -> NSMenu {
         let main = NSMenu()
         let name = ProcessInfo.processInfo.processName
@@ -207,6 +234,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let fileItem = NSMenuItem()
         let fileMenu = NSMenu(title: MENU_FILE)
+        let loginItems = fileMenu.addItem(withTitle: MENU_OPEN_LOGIN_ITEMS,
+                                          action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
+        loginItems.keyEquivalentModifierMask = [.command, .shift]
+        loginItems.target = self
+        fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: String(format: MENU_HIDE_FORMAT, name),
                          action: #selector(NSApplication.hide(_:)), keyEquivalent: KEY_HIDE)
         let others = fileMenu.addItem(withTitle: MENU_HIDE_OTHERS,

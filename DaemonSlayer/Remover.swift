@@ -13,7 +13,7 @@ private let OWNER_FORMAT = "%@:%@"  // uid:gid
 
 // launchctl
 private let LAUNCHCTL_BOOTOUT = "bootout"
-private let SYSTEM_SERVICE_FORMAT = "system/%@"  // system/<label>
+private let SERVICE_TARGET_FORMAT = "%@/%@"  // <domain>/<label>, e.g. gui/501/com.x or system/com.x
 
 // Root script pieces
 private let SCRIPT_PATH_EXPORT = "export PATH=/usr/bin:/bin:/usr/sbin:/sbin"
@@ -21,13 +21,15 @@ private let SCRIPT_EXIT = "exit 0"
 private let SCRIPT_LINE_SEPARATOR = "\n"
 private let SCRIPT_ARG_SEPARATOR = " "
 private let SCRIPT_MOVE_FORMAT = "/bin/mv -n -- %@ %@ && /usr/sbin/chown -h %@ %@"  // src dst owner dst
+/// A daemon is unloaded only once its plist really left the folder: nothing half-done if the move fails.
+private let SCRIPT_IF_STAGED_FORMAT = "[ -e %@ ] && %@"  // staged-path command
 
 /// Runs a command and prints: DK<TAB>index<TAB>step<TAB>exit-code<TAB>message (tabs/newlines flattened)
 private let SCRIPT_REPORT_FORMAT = "o=$( { %@; } 2>&1); rc=$?; printf 'DK\\t%@\\t%@\\t%%s\\t%%s\\n' \"$rc\" \"$(printf %%s \"$o\" | tr '\\t\\n' '  ')\""
-private let APPLESCRIPT_ADMIN_FORMAT = "do shell script %@ with administrator privileges without altering line endings"
-private let OSASCRIPT_EXPRESSION_FLAG = "-e"
-private let ADMIN_TIMEOUT_SECONDS: TimeInterval = 300
-private let APPLESCRIPT_USER_CANCELLED = "-128"
+/// Main text of the macOS password dialog (instead of the default "osascript wants to make changes").
+private let ADMIN_PROMPT_FORMAT = "Daemon Slayer needs your administrator password to unload and remove %@ item%@ from /Library."
+private let ADMIN_PROMPT_PLURAL_SUFFIX = "s"
+private let ADMIN_PROMPT_SINGULAR_COUNT = 1
 
 // Report parsing
 private let REPORT_MARKER = "DK"
@@ -56,7 +58,7 @@ private let MSG_TRASHED_STOPS_AT_LOGOUT   = " The plist was moved to the Trash; 
 private let MSG_TRASHED_STOPS_AT_RESTART  = " The plist was moved to the Trash; the job stops at next restart."
 private let MSG_TRASH_FAILED_FORMAT       = "Could not move to Trash: %@"
 private let MSG_STAGING_FAILED_FORMAT     = "Could not create staging folder: %@"
-private let MSG_ADMIN_CANCELLED           = "Cancelled at the administrator password prompt."
+private let MSG_ADMIN_CANCELLED           = "Cancelled at the administrator password prompt; nothing was changed."
 private let MSG_ADMIN_FAILED_FORMAT       = "Administrator step failed: %@"
 private let MSG_NOT_REMOVED_FORMAT        = "File could not be removed%@."
 private let MSG_DETAIL_IN_PARENS_FORMAT   = " (%@)"
@@ -71,13 +73,13 @@ private let MSG_JOINER = " "
 ///  • no shell is used for user-level work; root work is one generated script whose every
 ///    argument is single-quoted, run through one standard macOS admin prompt per batch;
 ///  • root never overwrites anything (`mv -n` into a fresh private folder), and each move is verified;
+///  • a job is unloaded only after its plist has left the folder, so a failed or cancelled removal
+///    leaves that job exactly as it was;
 ///  • one item failing never stops the others.
 enum Remover {
     static func remove(_ items: [LaunchItem]) -> [RemovalIssue] {
         var issues: [RemovalIssue] = []
         var adminItems: [LaunchItem] = []
-        /// Unload problems found before the admin step, merged into that item's single report.
-        var earlierUnloadProblems: [String: String] = [:]
 
         for item in items {
             if let problem = validate(item) {
@@ -85,26 +87,22 @@ enum Remover {
             }
             switch item.category {
             case .userAgents:
-                let unload = unloadAsUser(item)
+                // Trash first, then unload by label: if the file cannot be trashed, nothing changes.
                 do {
                     try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
-                    if let u = unload {
+                    if let u = unloadAsUser(item) {
                         issues.append(.init(path: item.url.path, reason: u + MSG_TRASHED_STOPS_AT_LOGOUT, partial: true))
                     }
                 } catch {
-                    let msg = String(format: MSG_TRASH_FAILED_FORMAT, error.localizedDescription)
-                    issues.append(.init(path: item.url.path, reason: (unload.map { $0 + MSG_JOINER } ?? "") + msg, partial: false))
+                    issues.append(.init(path: item.url.path,
+                                        reason: String(format: MSG_TRASH_FAILED_FORMAT, error.localizedDescription), partial: false))
                 }
-            case .systemAgents:
-                // Agents live in the user's GUI domain, so unloading needs no root — only deleting does.
-                if let u = unloadAsUser(item) { earlierUnloadProblems[item.id] = u }
-                adminItems.append(item)
-            case .systemDaemons:
+            case .systemAgents, .systemDaemons:
                 adminItems.append(item)
             }
         }
 
-        if !adminItems.isEmpty { issues += runAdminBatch(adminItems, earlierUnloadProblems: earlierUnloadProblems) }
+        if !adminItems.isEmpty { issues += runAdminBatch(adminItems) }
         return issues
     }
 
@@ -129,11 +127,12 @@ enum Remover {
 
     // MARK: - User-level unload
 
-    /// Returns nil on success (or if it was not loaded), otherwise an explanation.
+    /// Unloads an agent from the user's GUI domain by its label (works after the plist is gone;
+    /// agents need no root for this). Returns nil on success or if it was not loaded, else an explanation.
     private static func unloadAsUser(_ item: LaunchItem) -> String? {
         guard let label = item.label else { return nil }   // no Label → launchd cannot have loaded it
         let domain = item.category.launchDomain
-        let r = Shell.run(TOOL_LAUNCHCTL, [LAUNCHCTL_BOOTOUT, domain, item.url.path])
+        let r = Shell.run(TOOL_LAUNCHCTL, [LAUNCHCTL_BOOTOUT, String(format: SERVICE_TARGET_FORMAT, domain, label)])
         if r.status == 0 { return nil }
         // bootout reports errors for jobs that simply weren't loaded; check what launchd actually has.
         if !Scanner.isLoaded(label: label, domain: domain) { return nil }
@@ -143,11 +142,10 @@ enum Remover {
 
     // MARK: - Root batch
 
-    private static func runAdminBatch(_ items: [LaunchItem], earlierUnloadProblems: [String: String]) -> [RemovalIssue] {
+    /// Root moves /Library plists out (and unloads daemons); agents are then unloaded as the user.
+    private static func runAdminBatch(_ items: [LaunchItem]) -> [RemovalIssue] {
         var issues: [RemovalIssue] = []
         let fm = FileManager.default
-        /// Prefix for an item's message when its user-level unload already failed.
-        func earlier(_ item: LaunchItem) -> String { earlierUnloadProblems[item.id].map { $0 + MSG_JOINER } ?? "" }
 
         // Root moves each plist into a private, user-owned staging folder and hands ownership back
         // to the user; the app then trashes it through the normal Trash API (no ~/.Trash access needed).
@@ -159,38 +157,46 @@ enum Remover {
                                    attributes: [.posixPermissions: STAGING_PERMISSIONS])
         } catch {
             let msg = String(format: MSG_STAGING_FAILED_FORMAT, error.localizedDescription)
-            return items.map { .init(path: $0.url.path, reason: earlier($0) + msg, partial: false) }
+            return items.map { .init(path: $0.url.path, reason: msg, partial: false) }
         }
 
         let (script, staged) = adminScript(for: items, staging: staging)
-        let apple = String(format: APPLESCRIPT_ADMIN_FORMAT, Shell.appleScriptLiteral(script))
-        let r = Shell.run(TOOL_OSASCRIPT, [OSASCRIPT_EXPRESSION_FLAG, apple], timeout: ADMIN_TIMEOUT_SECONDS)
+        let prompt = String(format: ADMIN_PROMPT_FORMAT, String(items.count),
+                            items.count == ADMIN_PROMPT_SINGULAR_COUNT ? "" : ADMIN_PROMPT_PLURAL_SUFFIX)
+        let r = Shell.runAsAdmin(script, prompt: prompt)
 
         if r.status != 0 {
             rmdir(staging.path) // removes the folder only if it is empty
-            let reason = r.stderr.contains(APPLESCRIPT_USER_CANCELLED)
+            let reason = Shell.wasCancelled(r)
                 ? MSG_ADMIN_CANCELLED
                 : String(format: MSG_ADMIN_FAILED_FORMAT, r.output)
-            return items.map { .init(path: $0.url.path, reason: earlier($0) + reason, partial: false) }
+            return items.map { .init(path: $0.url.path, reason: reason, partial: false) }
         }
 
         let messages = parseReport(r.stdout)
 
         for (i, item) in items.enumerated() {
-            var unloadProblem: String? = earlierUnloadProblems[item.id]
-            if item.category == .systemDaemons,
-               let msg = messages[String(format: REPORT_KEY_FORMAT, String(i), REPORT_STEP_UNLOAD)],
-               let label = item.label, Scanner.isLoaded(label: label, domain: LAUNCH_DOMAIN_SYSTEM) {
-                unloadProblem = String(format: MSG_UNLOAD_FAILED_FORMAT, msg)
-            }
-            let prefix = unloadProblem.map { $0 + MSG_JOINER } ?? ""
             let moved = !fm.fileExists(atPath: item.url.path) && fm.fileExists(atPath: staged[i].path)
             guard moved else {
+                // Not moved, so not unloaded either: the job is untouched.
                 let why = messages[String(format: REPORT_KEY_FORMAT, String(i), REPORT_STEP_MOVE)]
                     .map { String(format: MSG_DETAIL_IN_PARENS_FORMAT, $0) } ?? ""
-                issues.append(.init(path: item.url.path, reason: prefix + String(format: MSG_NOT_REMOVED_FORMAT, why), partial: false))
+                issues.append(.init(path: item.url.path, reason: String(format: MSG_NOT_REMOVED_FORMAT, why), partial: false))
                 continue
             }
+            var unloadProblem: String?
+            switch item.category {
+            case .systemDaemons:
+                if let msg = messages[String(format: REPORT_KEY_FORMAT, String(i), REPORT_STEP_UNLOAD)],
+                   let label = item.label, Scanner.isLoaded(label: label, domain: LAUNCH_DOMAIN_SYSTEM) {
+                    unloadProblem = String(format: MSG_UNLOAD_FAILED_FORMAT, msg)
+                }
+            case .systemAgents:
+                unloadProblem = unloadAsUser(item)
+            case .userAgents:
+                break
+            }
+            let prefix = unloadProblem.map { $0 + MSG_JOINER } ?? ""
             do {
                 var trashed: NSURL?
                 try fm.trashItem(at: staged[i], resultingItemURL: &trashed)
@@ -222,15 +228,16 @@ enum Remover {
         for (i, item) in items.enumerated() {
             let dest = staging.appendingPathComponent(String(format: STAGED_NAME_FORMAT, String(i), item.url.lastPathComponent))
             staged.append(dest)
-            if item.category == .systemDaemons {
-                let target = item.label.map { [String(format: SYSTEM_SERVICE_FORMAT, $0)] }
-                    ?? [LAUNCH_DOMAIN_SYSTEM, item.url.path]
-                let cmd = ([TOOL_LAUNCHCTL, LAUNCHCTL_BOOTOUT] + target).map(Shell.quote).joined(separator: SCRIPT_ARG_SEPARATOR)
-                lines.append(report(cmd, index: i, step: REPORT_STEP_UNLOAD))
-            }
             let mv = String(format: SCRIPT_MOVE_FORMAT,
                             Shell.quote(item.url.path), Shell.quote(dest.path), owner, Shell.quote(dest.path))
             lines.append(report(mv, index: i, step: REPORT_STEP_MOVE))
+            // Daemons are unloaded by label, after the move. No label → launchd cannot have loaded it.
+            if item.category == .systemDaemons, let label = item.label {
+                let target = String(format: SERVICE_TARGET_FORMAT, LAUNCH_DOMAIN_SYSTEM, label)
+                let cmd = [TOOL_LAUNCHCTL, LAUNCHCTL_BOOTOUT, target].map(Shell.quote).joined(separator: SCRIPT_ARG_SEPARATOR)
+                lines.append(report(String(format: SCRIPT_IF_STAGED_FORMAT, Shell.quote(dest.path), cmd),
+                                    index: i, step: REPORT_STEP_UNLOAD))
+            }
         }
         lines.append(SCRIPT_EXIT)
         return (lines.joined(separator: SCRIPT_LINE_SEPARATOR), staged)

@@ -3,8 +3,10 @@ import Foundation
 // MARK: - Constants
 
 private let WORK_QUEUE_LABEL = "DaemonSlayer.work"
-private let STATUS_SCANNING = "Scanning…"
-private let STATUS_REMOVING = "Removing…"
+private let STATUS_SCANNING  = "Scanning…"
+private let STATUS_REMOVING  = "Removing…"
+private let STATUS_ENABLING  = "Enabling…"
+private let STATUS_DISABLING = "Disabling…"
 /// Switching back to the app re-scans only if the last scan is at least this old.
 /// (Launch and every removal always re-scan.)
 private let REFRESH_MIN_INTERVAL_SECONDS: TimeInterval = 120
@@ -16,16 +18,43 @@ final class Store: ObservableObject {
     @Published var selected: Set<String> = []
     @Published private(set) var isBusy = false
     @Published private(set) var status = ""
-    /// true while a removal batch runs; quitting and closing are blocked meanwhile.
-    @Published private(set) var isRemoving = false
+    /// true while a removal or an enable/disable runs; quitting and closing are blocked meanwhile.
+    @Published private(set) var isModifying = false
     @Published var issues: [RemovalIssue] = []
+    /// The issues come from a Remove (false: from Enable/Disable).
+    @Published private(set) var issuesFromRemoval = true
+    /// A Remove where other selected items went through without any problem.
+    @Published private(set) var othersSucceeded = false
     @Published var showIssues = false
+    /// Search text; the list shows only jobs whose file name or label contains it (any case).
+    /// Setting it also opens every collapsed section with matches, in the same update, so the
+    /// list changes once per keystroke (two separate changes trip NSTableView's reentrancy warning).
+    @Published var filter = "" {
+        didSet {
+            guard isFiltering else { return }
+            let open = Set(Category.allCases.filter { !visibleItems($0).isEmpty }.map(\.id))
+            if !collapsed.isDisjoint(with: open) { collapsed.subtract(open) }
+        }
+    }
+    /// Sections the user has collapsed (Category ids).
+    @Published var collapsed: Set<Int> = []
 
     /// Serial: a scan and a removal never run at the same time, they queue up in order.
     private let queue = DispatchQueue(label: WORK_QUEUE_LABEL, qos: .userInitiated)
     /// Jobs queued or running on `queue`; the UI is "busy" while this is above zero.
     private var pendingJobs = 0
     private var lastScan: Date?
+
+    /// The rows shown for a section, after the search filter.
+    func visibleItems(_ category: Category) -> [LaunchItem] {
+        let all = items[category] ?? []
+        let term = filter.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty else { return all }
+        return all.filter { $0.fileName.localizedCaseInsensitiveContains(term)
+                            || ($0.label?.localizedCaseInsensitiveContains(term) ?? false) }
+    }
+
+    var isFiltering: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var selectedItems: [LaunchItem] {
         Category.allCases.flatMap { items[$0] ?? [] }.filter { selected.contains($0.id) }
@@ -48,7 +77,7 @@ final class Store: ObservableObject {
     }
 
     /// Every status text the bar can show while busy (used to size the bar).
-    static let busyStatusTexts = [STATUS_SCANNING, STATUS_REMOVING]
+    static let busyStatusTexts = [STATUS_SCANNING, STATUS_REMOVING, STATUS_ENABLING, STATUS_DISABLING]
 
     func toggle(_ item: LaunchItem) {
         guard !item.isProtected else { return }
@@ -68,18 +97,39 @@ final class Store: ObservableObject {
     /// Removes exactly the items the user confirmed. Never dropped: if a scan is still running
     /// it waits behind it on the serial queue.
     func remove(_ targets: [LaunchItem]) {
-        guard !targets.isEmpty, !isRemoving else { return }
-        isRemoving = true
+        guard !targets.isEmpty, !isModifying else { return }
+        isModifying = true
         begin(status: STATUS_REMOVING)
         queue.async {
             let issues = Remover.remove(targets)
             let scanned = Scanner.scan()
             DispatchQueue.main.async {
-                self.isRemoving = false
+                self.isModifying = false
                 self.selected = []
                 self.finish(with: scanned)
                 self.issues = issues
+                self.issuesFromRemoval = true
+                self.othersSucceeded = targets.count > issues.count   // at most one issue per item
                 self.showIssues = !issues.isEmpty
+            }
+        }
+    }
+
+    /// Enables or disables one job (right-click menu), then re-scans the whole list.
+    func setEnabled(_ item: LaunchItem, _ on: Bool) {
+        guard !isModifying, !item.isProtected else { return }
+        isModifying = true
+        begin(status: on ? STATUS_ENABLING : STATUS_DISABLING)
+        queue.async {
+            let issue = JobControl.set(item, enabled: on)
+            let scanned = Scanner.scan()
+            DispatchQueue.main.async {
+                self.isModifying = false
+                self.finish(with: scanned)
+                self.issues = issue.map { [$0] } ?? []
+                self.issuesFromRemoval = false
+                self.othersSucceeded = false
+                self.showIssues = issue != nil
             }
         }
     }
@@ -104,7 +154,8 @@ final class Store: ObservableObject {
         if !isBusy { status = "" }
     }
 
+    /// Select-all works on what is visible: with a search active, only the matching rows.
     private func selectableIDs(_ category: Category) -> [String] {
-        (items[category] ?? []).filter { !$0.isProtected }.map(\.id)
+        visibleItems(category).filter { !$0.isProtected }.map(\.id)
     }
 }

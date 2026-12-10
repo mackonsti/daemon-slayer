@@ -14,6 +14,7 @@
 		B10000000000000000000006 /* Remover.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* Remover.swift */; };
 		B10000000000000000000007 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* Store.swift */; };
 		B10000000000000000000008 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* ContentView.swift */; };
+		B10000000000000000000009 /* JobControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* JobControl.swift */; };
 		D10000000000000000000004 /* DaemonSlayer.icns in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* DaemonSlayer.icns */; };
 /* End PBXBuildFile section */
 
@@ -27,6 +28,7 @@
 		A10000000000000000000006 /* Remover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Remover.swift; sourceTree = "<group>"; };
 		A10000000000000000000007 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		A10000000000000000000008 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A10000000000000000000009 /* JobControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobControl.swift; sourceTree = "<group>"; };
 		D10000000000000000000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		D10000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D10000000000000000000003 /* DaemonSlayer.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = DaemonSlayer.icns; sourceTree = "<group>"; };
@@ -71,6 +73,7 @@
 				A10000000000000000000004 /* Shell.swift */,
 				A10000000000000000000005 /* Inspector.swift */,
 				A10000000000000000000006 /* Remover.swift */,
+				A10000000000000000000009 /* JobControl.swift */,
 				A10000000000000000000007 /* Store.swift */,
 				A10000000000000000000008 /* ContentView.swift */,
 			);
@@ -147,6 +150,7 @@
 				B10000000000000000000004 /* Shell.swift in Sources */,
 				B10000000000000000000005 /* Inspector.swift in Sources */,
 				B10000000000000000000006 /* Remover.swift in Sources */,
+				B10000000000000000000009 /* JobControl.swift in Sources */,
 				B10000000000000000000007 /* Store.swift in Sources */,
 				B10000000000000000000008 /* ContentView.swift in Sources */,
 			);

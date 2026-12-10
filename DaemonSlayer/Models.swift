@@ -21,7 +21,7 @@ private let ABSOLUTE_PATH_PREFIX = "/"
 
 private let STATE_TEXT_RUNNING_FORMAT = "Running (PID %@)"
 private let STATE_TEXT_LOADED         = "Loaded, not running"
-private let STATE_TEXT_NOT_LOADED     = "Not loaded"
+private let STATE_TEXT_NOT_LOADED     = "Not in use"
 private let STATE_TEXT_UNKNOWN        = "Unknown"
 
 // Problems shown both as the row's ⚠ tooltip and in the ⓘ popover
@@ -102,19 +102,26 @@ struct LaunchItem: Identifiable {
     let associatedBundleIDs: [String]
     let parseError: String?
     var state: RuntimeState = .unknown
+    /// Switched off in launchd (`launchctl disable`, or System Settings › Login Items).
+    var isDisabled = false
 
     var fileName: String { url.lastPathComponent }
 
     /// Apple's own jobs are never offered for removal.
     var isProtected: Bool { (label ?? fileName).lowercased().hasPrefix(PROTECTED_LABEL_PREFIX) }
 
-    /// A program is set but its file does not exist (a path that never resolved to an absolute one counts as missing).
-    var binaryMissing: Bool {
+    /// A program is set but its file does not exist. Set by the scanner, in the background, so
+    /// drawing a row never touches the disk (a dead network volume could otherwise freeze the UI).
+    var binaryMissing = false
+
+    /// The file check behind `binaryMissing` (a path that never resolved to an absolute one counts as missing).
+    static func isProgramMissing(_ program: String?) -> Bool {
         guard let p = program else { return false }
         return !p.hasPrefix(ABSOLUTE_PATH_PREFIX) || !FileManager.default.fileExists(atPath: p)
     }
 
-    /// Everything wrong with this job. The single source for the row's ⚠ / ⛔ icon and the popover.
+    /// Everything wrong with this job (no disk access).
+    ///  The single source for the row's ⚠ / ⛔ icon and the popover.
     var warnings: [String] {
         if let e = parseError { return [String(format: WARN_PARSE_FORMAT, e)] }
         var w: [String] = []
