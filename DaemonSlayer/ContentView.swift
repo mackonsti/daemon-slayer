@@ -1,0 +1,442 @@
+import SwiftUI
+
+// MARK: - Constants
+
+// List
+private let TEXT_POPULATING = "Populating list, please wait..."
+private let TEXT_NO_ITEMS = "No items"
+private let EMPTY_SECTION_INDENT: CGFloat = 26
+
+// Section header
+private let HEADER_SPACING: CGFloat = 6
+/// Moves the smaller path text down so it sits on the title's baseline.
+private let HEADER_PATH_VERTICAL_OFFSET: CGFloat = 1.0
+private let HELP_SELECT_ALL_FORMAT = "Select all in %@"
+private let HELP_COLLAPSE = "Collapse section"
+private let HELP_EXPAND = "Expand section"
+private let SYMBOL_CHEVRON = "chevron.right"
+private let CHEVRON_EXPANDED_DEGREES: Double = 90
+private let CHEVRON_COLLAPSED_DEGREES: Double = 0
+private let CHEVRON_FRAME_SIZE: CGFloat = 14
+
+// Rows
+private let ROW_SPACING: CGFloat = 8
+private let ROW_VERTICAL_PADDING: CGFloat = 1
+private let ROW_TRAILING_MIN_SPACER: CGFloat = 8
+private let STATUS_DOT_SIZE: CGFloat = 8
+private let STATUS_DOT_NOT_LOADED_OPACITY: Double = 0.4
+private let SYMBOL_PROTECTED = "lock.fill"
+private let SYMBOL_MISSING_BINARY = "exclamationmark.triangle.fill"
+private let SYMBOL_PARSE_ERROR = "xmark.octagon.fill"
+private let SYMBOL_INFO = "info.circle"
+private let HELP_PROTECTED = "Apple system job — protected"
+private let HELP_MISSING_BINARY = "Executable not found — likely left over from an uninstalled app"
+private let HELP_PARSE_ERROR = "Plist could not be parsed"
+private let HELP_INFO = "Show details"
+
+// Bottom bar
+private let BUTTON_REMOVE = "Remove"
+private let BUTTON_CLOSE = "Close"
+private let BOTTOM_BAR_PADDING: CGFloat = 12
+private let SELECTED_COUNT_FORMAT = "%@ selected"
+private let BOTTOM_BAR_SPACING: CGFloat = 8
+
+// Status area ("N selected", or spinner + "Scanning…" / "Removing…") has a fixed width,
+// so the legend after it never moves. Sized for the widest of those, with a 3-digit count.
+private let STATUS_WIDTH_SAMPLE_COUNT = 999
+private let STATUS_SPINNER_WIDTH: CGFloat = 16
+private let STATUS_AREA_EXTRA_PADDING: CGFloat = 4
+
+// Remove and Close share one width: the wider title plus this much extra label room.
+private let BUTTON_EXTRA_LABEL_WIDTH: CGFloat = 16
+
+// State legend (bottom bar, one line after the selection count)
+private let LEGEND_LEADING_GAP: CGFloat = 10  // extra margin after the fixed-width status area
+private let LEGEND_DOT_SYMBOL = "circle.fill"
+private let LEGEND_DOT_POINT_SIZE: CGFloat = 8  // same visual size as the row dots
+private let LEGEND_DOT_TEXT_GAP = " "  // between a dot and its word
+private let LEGEND_ITEM_GAP = "    "  // between the three entries
+private let LEGEND_TEXT_RUNNING = "Running"
+private let LEGEND_TEXT_IDLE = "Idle"
+private let LEGEND_TEXT_NOT_LOADED = "Not loaded"
+private let LEGEND_HELP = "Running: has a live process.  Idle: loaded, waiting for its trigger.  Not loaded: launchd does not know the job."
+
+// Remove confirmation (one item)
+private let CONFIRM_TITLE_FORMAT = "Remove %@ item%@?"
+private let CONFIRM_MESSAGE_FORMAT = "Each job will be unloaded and its plist moved to the Trash. Items in /Library need your administrator password.\n\n%@"
+private let CONFIRM_MAX_LISTED_NAMES = 12
+private let CONFIRM_MORE_FORMAT = "\n… and %@ more"
+private let PLURAL_SUFFIX = "s"
+private let SINGULAR_COUNT = 1
+private let NAME_LIST_SEPARATOR = "\n"
+private let BUTTON_CANCEL = "Cancel"
+
+// Remove confirmation (more than one item)
+private let MULTI_CONFIRM_THRESHOLD = 1   // a warning is shown when more than this many are ticked
+private let MULTI_CONFIRM_MESSAGE = "Do you confirm unloading and deleting all selected entries?"
+private let BUTTON_YES = "Yes"
+private let BUTTON_NO = "No"
+
+// Info popover
+private let INFO_WIDTH: CGFloat = 460
+private let INFO_PADDING: CGFloat = 14
+private let INFO_SPACING: CGFloat = 8
+private let INFO_KEY_COLUMN_WIDTH: CGFloat = 110
+private let BUTTON_REVEAL = "Reveal in Finder"
+
+// Issues sheet
+private let ISSUES_TITLE = "Some items need attention"
+private let ISSUES_SUBTITLE = "The other selected items were removed normally."
+private let ISSUES_PREFIX_WARNING = "Warning: "
+private let ISSUES_PREFIX_FAILED = "Not removed: "
+private let BUTTON_OK = "OK"
+private let ISSUES_WIDTH: CGFloat = 520
+private let ISSUES_PADDING: CGFloat = 16
+private let ISSUES_SPACING: CGFloat = 10
+private let ISSUE_LINE_SPACING: CGFloat = 2
+private let ISSUES_LIST_MIN_HEIGHT: CGFloat = 120
+private let ISSUES_LIST_MAX_HEIGHT: CGFloat = 320
+
+private func plural(_ n: Int) -> String { n == SINGULAR_COUNT ? "" : PLURAL_SUFFIX }
+
+struct ContentView: View {
+    @ObservedObject var store: Store
+    @State private var collapsed: Set<Int> = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            List {
+                if !store.hasLoaded {
+                    Text(TEXT_POPULATING).foregroundColor(.secondary)
+                } else {
+                    ForEach(Category.allCases) { category in
+                        Section(header: SectionHeader(store: store, category: category,
+                                                      isCollapsed: collapsedBinding(category))) {
+                            if !collapsed.contains(category.id) {
+                                let rows = store.items[category] ?? []
+                                if rows.isEmpty {
+                                    Text(TEXT_NO_ITEMS)
+                                        .foregroundColor(.secondary)
+                                        .padding(.leading, EMPTY_SECTION_INDENT)
+                                }
+                                ForEach(rows) { item in
+                                    ItemRow(item: item, store: store)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Inset style: uniform rows, and section headers without the hover-only disclosure arrow
+            // (we draw our own, always-visible chevron instead).
+            .listStyle(InsetListStyle())
+
+            Divider()
+
+            HStack(spacing: BOTTOM_BAR_SPACING) {
+                HStack(spacing: BOTTOM_BAR_SPACING) {
+                    if store.isBusy {
+                        ProgressView().controlSize(.small).frame(width: STATUS_SPINNER_WIDTH)
+                    }
+                    Text(store.isBusy ? store.status : String(format: SELECTED_COUNT_FORMAT, String(store.selected.count)))
+                        .foregroundColor(.secondary)
+                        .font(.callout)
+                        .lineLimit(1)
+                }
+                .frame(width: Self.statusAreaWidth, alignment: .leading)
+                StateLegend()
+                    .padding(.leading, LEGEND_LEADING_GAP)
+                    .layoutPriority(-1)   // truncates before anything else in the bar
+                Spacer(minLength: 0)
+                Button { confirmAndRemove() } label: {
+                    Text(BUTTON_REMOVE).frame(width: Self.buttonLabelWidth)
+                }
+                .disabled(store.selected.isEmpty || store.isBusy)
+                .fixedSize()
+                // Default button (Return). Esc also quits; that is handled in DaemonSlayerApp.swift
+                // because a SwiftUI button can carry only one keyboard shortcut.
+                Button { NSApp.terminate(nil) } label: {
+                    Text(BUTTON_CLOSE).frame(width: Self.buttonLabelWidth)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(store.isRemoving)
+                .fixedSize()
+            }
+            .padding(BOTTOM_BAR_PADDING)
+        }
+        // Min/max sizes are owned by the NSWindow (see DaemonSlayerApp.swift), not by SwiftUI.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $store.showIssues) {
+            IssuesView(issues: store.issues) { store.showIssues = false }
+        }
+    }
+
+    /// Widest possible status content, measured once in the callout font: either the
+    /// spinner + a busy text, or "999 selected" (shown without a spinner).
+    private static let statusAreaWidth: CGFloat = {
+        let font = NSFont.preferredFont(forTextStyle: .callout)
+        func width(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
+        let busy = (Store.busyStatusTexts.map(width).max() ?? 0) + STATUS_SPINNER_WIDTH + BOTTOM_BAR_SPACING
+        let idle = width(String(format: SELECTED_COUNT_FORMAT, String(STATUS_WIDTH_SAMPLE_COUNT)))
+        return ceil(max(busy, idle) + STATUS_AREA_EXTRA_PADDING)
+    }()
+
+    /// One label width for both buttons, from the wider title in the standard button font.
+    private static let buttonLabelWidth: CGFloat = {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let widest = [BUTTON_REMOVE, BUTTON_CLOSE]
+            .map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return ceil(widest + BUTTON_EXTRA_LABEL_WIDTH)
+    }()
+
+    /// Modal confirmation before removing. One item: names it. More than one: the stronger
+    /// multi-removal warning with Yes / No. Nothing happens unless confirmed, and exactly the
+    /// items listed in the dialog are the ones removed (captured before it opens).
+    private func confirmAndRemove() {
+        let targets = store.selectedItems
+        let names = targets.map(\.fileName)
+        guard !names.isEmpty else { return }
+        var list = names.prefix(CONFIRM_MAX_LISTED_NAMES).joined(separator: NAME_LIST_SEPARATOR)
+        if names.count > CONFIRM_MAX_LISTED_NAMES {
+            list += String(format: CONFIRM_MORE_FORMAT, String(names.count - CONFIRM_MAX_LISTED_NAMES))
+        }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        if targets.count > MULTI_CONFIRM_THRESHOLD {
+            alert.messageText = MULTI_CONFIRM_MESSAGE
+            alert.informativeText = list
+            alert.addButton(withTitle: BUTTON_YES)   // first button = default (Return)
+            alert.addButton(withTitle: BUTTON_NO)    // second button = Esc
+        } else {
+            alert.messageText = String(format: CONFIRM_TITLE_FORMAT, String(names.count), plural(names.count))
+            alert.informativeText = String(format: CONFIRM_MESSAGE_FORMAT, list)
+            alert.addButton(withTitle: BUTTON_REMOVE)
+            alert.addButton(withTitle: BUTTON_CANCEL)
+        }
+        if alert.runModal() == .alertFirstButtonReturn {
+            store.remove(targets)
+        }
+    }
+
+    private func collapsedBinding(_ category: Category) -> Binding<Bool> {
+        Binding(get: { collapsed.contains(category.id) },
+                set: { if $0 { collapsed.insert(category.id) } else { collapsed.remove(category.id) } })
+    }
+}
+
+struct SectionHeader: View {
+    @ObservedObject var store: Store
+    let category: Category
+    @Binding var isCollapsed: Bool
+
+    var body: some View {
+        let count = store.items[category]?.count ?? 0
+        HStack(spacing: HEADER_SPACING) {
+            Toggle("", isOn: Binding(get: { store.allSelected(category) },
+                                     set: { store.setAll(category, $0) }))
+                .toggleStyle(CheckboxToggleStyle())
+                .labelsHidden()
+                .disabled(count == 0 || store.isBusy)
+                .help(String(format: HELP_SELECT_ALL_FORMAT, category.displayPath))
+            Text(category.title).font(.headline)
+            Text(category.displayPath)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .offset(y: HEADER_PATH_VERTICAL_OFFSET)
+            Spacer()
+            Text(String(count)).font(.caption).foregroundColor(.secondary)
+            Button { isCollapsed.toggle() } label: {
+                Image(systemName: SYMBOL_CHEVRON)
+                    .rotationEffect(.degrees(isCollapsed ? CHEVRON_COLLAPSED_DEGREES : CHEVRON_EXPANDED_DEGREES))
+                    .frame(width: CHEVRON_FRAME_SIZE, height: CHEVRON_FRAME_SIZE)
+            }
+            .buttonStyle(BorderlessButtonStyle())
+            .help(isCollapsed ? HELP_EXPAND : HELP_COLLAPSE)
+        }
+    }
+}
+
+struct ItemRow: View {
+    let item: LaunchItem
+    @ObservedObject var store: Store
+    @StateObject private var info = InfoModel()
+    @State private var showInfo = false
+
+    var body: some View {
+        HStack(spacing: ROW_SPACING) {
+            Toggle("", isOn: Binding(get: { store.selected.contains(item.id) },
+                                     set: { _ in store.toggle(item) }))
+                .toggleStyle(CheckboxToggleStyle())
+                .labelsHidden()
+                .disabled(item.isProtected || store.isBusy)
+
+            Circle()
+                .fill(stateColor(item.state))
+                .frame(width: STATUS_DOT_SIZE, height: STATUS_DOT_SIZE)
+                .help(item.state.description)
+
+            Text(item.fileName)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundColor(item.isProtected ? .secondary : .primary)
+
+            if item.isProtected {
+                Image(systemName: SYMBOL_PROTECTED).foregroundColor(.secondary).help(HELP_PROTECTED)
+            }
+            if item.binaryMissing {
+                Image(systemName: SYMBOL_MISSING_BINARY).foregroundColor(.orange).help(HELP_MISSING_BINARY)
+            }
+            if item.parseError != nil {
+                Image(systemName: SYMBOL_PARSE_ERROR).foregroundColor(.red).help(HELP_PARSE_ERROR)
+            }
+
+            Spacer(minLength: ROW_TRAILING_MIN_SPACER)
+
+            // Details are gathered first and the popover opens once they are ready,
+            // so it never resizes while it is on screen.
+            Button { info.load(item) { showInfo = true } } label: {
+                Image(systemName: SYMBOL_INFO)
+            }
+            .buttonStyle(BorderlessButtonStyle())
+            .disabled(info.isLoading)
+            .help(HELP_INFO)
+            .popover(isPresented: $showInfo, arrowEdge: .trailing) {
+                InfoView(item: item, details: info.details)
+            }
+        }
+        .padding(.vertical, ROW_VERTICAL_PADDING)
+    }
+
+}
+
+/// The one place state colours are defined; rows and the legend both use it, so they always match.
+func stateColor(_ state: RuntimeState) -> Color {
+    switch state {
+    case .running:   return .green
+    case .loaded:    return .yellow
+    case .notLoaded: return Color.secondary.opacity(STATUS_DOT_NOT_LOADED_OPACITY)
+    case .unknown:   return .clear
+    }
+}
+
+/// "● Running    ● Idle    ● Not loaded" as a single Text (one string, one line),
+/// with each dot drawn in exactly the row colour for that state.
+struct StateLegend: View {
+    var body: some View {
+        (entry(.running(pid: 0), LEGEND_TEXT_RUNNING) + Text(LEGEND_ITEM_GAP)
+         + entry(.loaded, LEGEND_TEXT_IDLE) + Text(LEGEND_ITEM_GAP)
+         + entry(.notLoaded, LEGEND_TEXT_NOT_LOADED))
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(LEGEND_HELP)
+    }
+
+    private func entry(_ state: RuntimeState, _ word: String) -> Text {
+        Text(Image(systemName: LEGEND_DOT_SYMBOL))
+            .font(.system(size: LEGEND_DOT_POINT_SIZE))
+            .foregroundColor(stateColor(state))
+        + Text(LEGEND_DOT_TEXT_GAP + word)
+    }
+}
+
+final class InfoModel: ObservableObject {
+    @Published private(set) var details = ItemDetails()
+    @Published private(set) var isLoading = false
+
+    /// Always re-inspects (PID and state change), then calls `done` on the main thread.
+    func load(_ item: LaunchItem, done: @escaping () -> Void) {
+        guard !isLoading else { return }
+        isLoading = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let d = Inspector.details(for: item)
+            DispatchQueue.main.async {
+                self.details = d
+                self.isLoading = false
+                done()
+            }
+        }
+    }
+}
+
+struct InfoView: View {
+    let item: LaunchItem
+    let details: ItemDetails
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: INFO_SPACING) {
+            Text(item.fileName).font(.headline)
+            Divider()
+            ForEach(details.warnings, id: \.self) { w in
+                Label(w, systemImage: SYMBOL_MISSING_BINARY)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(details.rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: INFO_SPACING) {
+                    Text(row.0).foregroundColor(.secondary)
+                        .frame(width: INFO_KEY_COLUMN_WIDTH, alignment: .trailing)
+                    Text(row.1)
+                        .textSelectionIfAvailable()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.callout)
+            }
+            HStack {
+                Spacer()
+                Button(BUTTON_REVEAL) {
+                    NSWorkspace.shared.activateFileViewerSelecting([item.url])
+                }
+            }
+        }
+        .padding(INFO_PADDING)
+        .frame(width: INFO_WIDTH)
+    }
+}
+
+struct IssuesView: View {
+    let issues: [RemovalIssue]
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ISSUES_SPACING) {
+            Label(ISSUES_TITLE, systemImage: SYMBOL_MISSING_BINARY)
+                .font(.headline)
+                .foregroundColor(.orange)
+            Text(ISSUES_SUBTITLE)
+                .font(.callout).foregroundColor(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: ISSUES_SPACING) {
+                    ForEach(issues) { issue in
+                        VStack(alignment: .leading, spacing: ISSUE_LINE_SPACING) {
+                            Text(issue.path).font(.system(.callout, design: .monospaced))
+                                .textSelectionIfAvailable()
+                            Text((issue.partial ? ISSUES_PREFIX_WARNING : ISSUES_PREFIX_FAILED) + issue.reason)
+                                .font(.callout)
+                                .foregroundColor(issue.partial ? .secondary : .red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Divider()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: ISSUES_LIST_MIN_HEIGHT, maxHeight: ISSUES_LIST_MAX_HEIGHT)
+            HStack {
+                Spacer()
+                Button(BUTTON_OK, action: dismiss).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(ISSUES_PADDING)
+        .frame(width: ISSUES_WIDTH)
+    }
+}
+
+extension View {
+    /// `.textSelection` exists only on macOS 12+.
+    @ViewBuilder func textSelectionIfAvailable() -> some View {
+        if #available(macOS 12.0, *) { self.textSelection(.enabled) } else { self }
+    }
+}

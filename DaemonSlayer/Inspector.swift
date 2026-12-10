@@ -1,0 +1,168 @@
+import Foundation
+
+// MARK: - Constants
+
+// Row titles in the ⓘ popover
+private let ROW_LABEL          = "Label"
+private let ROW_FILE           = "File"
+private let ROW_OWNER_MODE     = "Owner / Mode"
+private let ROW_MODIFIED       = "Modified"
+private let ROW_DOMAIN         = "Domain"
+private let ROW_STATE          = "State"
+private let ROW_PID            = "PID"
+private let ROW_RUNS           = "Runs"
+private let ROW_LAST_EXIT      = "Last exit"
+private let ROW_RUN_AT_LOAD    = "RunAtLoad"
+private let ROW_KEEP_ALIVE     = "KeepAlive"
+private let ROW_TRIGGER        = "Trigger"
+private let ROW_EXECUTABLE     = "Executable"
+private let ROW_ARGUMENTS      = "Arguments"
+private let ROW_ASSOCIATED_APP = "Associated app"
+private let ROW_PART_OF_APP    = "Part of app"
+private let ROW_BUNDLE_ID      = "Bundle ID"
+private let ROW_SIGNATURE      = "Signature"
+private let ROW_SIGNED_BY      = "Signed by"
+private let ROW_TEAM_ID        = "Team ID"
+private let ROW_CODE_ID        = "Code ID"
+private let ROW_SIGNATURE_OK   = "Signature valid"
+
+// Values
+private let VALUE_NONE              = "—"
+private let VALUE_UNKNOWN           = "?"
+private let VALUE_YES               = "Yes"
+private let VALUE_NO                = "No"
+private let VALUE_NOT_LOADED        = "Not loaded"
+private let VALUE_NOT_SIGNED        = "Not signed"
+private let VALUE_ADHOC_SIGNED      = "Ad-hoc (no developer identity)"
+private let VALUE_INVALID_FORMAT    = "No — %@"
+private let OWNER_MODE_FORMAT       = "%@ / %@"
+private let APP_NAME_VERSION_FORMAT = "%@ %@"
+private let OCTAL_RADIX             = 8
+private let ARGUMENT_SEPARATOR      = " "
+private let LIST_SEPARATOR          = ", "
+
+// Warnings
+private let WARN_PARSE_FORMAT   = "Plist could not be parsed: %@"
+private let WARN_NO_LABEL       = "No Label key: launchd cannot load this file (empty or neutralised stub plist)."
+private let WARN_NO_PROGRAM     = "No Program / ProgramArguments key found."
+private let WARN_MISSING_BINARY = "Executable not found — this job is probably left over from an uninstalled app."
+
+// launchctl print keys
+private let LAUNCHCTL_KEY_STATE     = "state"
+private let LAUNCHCTL_KEY_PID       = "pid"
+private let LAUNCHCTL_KEY_RUNS      = "runs"
+private let LAUNCHCTL_KEY_LAST_EXIT = "last exit code"
+
+// App bundle detection
+private let APP_BUNDLE_MARKER = ".app/"
+private let APP_BUNDLE_EXTENSION = ".app"
+private let BUNDLE_KEY_SHORT_VERSION = "CFBundleShortVersionString"
+
+// codesign
+private let CODESIGN_DISPLAY_ARGS                          = ["-dvv"]
+private let CODESIGN_VERIFY_ARGS                           = ["--verify", "--strict"]
+private let CODESIGN_DISPLAY_TIMEOUT_SECONDS: TimeInterval = 10
+private let CODESIGN_VERIFY_TIMEOUT_SECONDS: TimeInterval  = 20
+private let CODESIGN_NOT_SIGNED_MARKER                     = "not signed"
+private let CODESIGN_PREFIX_AUTHORITY                      = "Authority="
+private let CODESIGN_PREFIX_TEAM                           = "TeamIdentifier="
+private let CODESIGN_PREFIX_IDENTIFIER                     = "Identifier="
+
+/// Gathers the details shown in the ⓘ popover. Runs off the main thread.
+struct ItemDetails {
+    var rows: [(String, String)] = []
+    var warnings: [String] = []
+}
+
+enum Inspector {
+    static func details(for item: LaunchItem) -> ItemDetails {
+        var d = ItemDetails()
+        let fm = FileManager.default
+
+        // --- plist file
+        d.rows.append((ROW_LABEL, item.label ?? VALUE_NONE))
+        d.rows.append((ROW_FILE, item.url.path))
+        if let attrs = try? fm.attributesOfItem(atPath: item.url.path) {
+            let owner = attrs[.ownerAccountName] as? String ?? VALUE_UNKNOWN
+            let perms = (attrs[.posixPermissions] as? Int).map { String($0, radix: OCTAL_RADIX) } ?? VALUE_UNKNOWN
+            d.rows.append((ROW_OWNER_MODE, String(format: OWNER_MODE_FORMAT, owner, perms)))
+            if let m = attrs[.modificationDate] as? Date {
+                d.rows.append((ROW_MODIFIED, DateFormatter.localizedString(from: m, dateStyle: .medium, timeStyle: .short)))
+            }
+        }
+        if let e = item.parseError {
+            d.warnings.append(String(format: WARN_PARSE_FORMAT, e))
+        } else if item.label == nil {
+            d.warnings.append(WARN_NO_LABEL)
+        }
+
+        // --- launchd runtime
+        d.rows.append((ROW_DOMAIN, item.category.launchDomain))
+        if let label = item.label {
+            let r = Scanner.printService(label: label, domain: item.category.launchDomain)
+            if r.status == 0 {
+                d.rows.append((ROW_STATE, Scanner.value(of: LAUNCHCTL_KEY_STATE, in: r.stdout) ?? item.state.description))
+                if let pid = Scanner.value(of: LAUNCHCTL_KEY_PID, in: r.stdout) { d.rows.append((ROW_PID, pid)) }
+                if let runs = Scanner.value(of: LAUNCHCTL_KEY_RUNS, in: r.stdout) { d.rows.append((ROW_RUNS, runs)) }
+                if let exit = Scanner.value(of: LAUNCHCTL_KEY_LAST_EXIT, in: r.stdout) { d.rows.append((ROW_LAST_EXIT, exit)) }
+            } else {
+                d.rows.append((ROW_STATE, VALUE_NOT_LOADED))
+            }
+        }
+        if let v = item.runAtLoad { d.rows.append((ROW_RUN_AT_LOAD, v ? VALUE_YES : VALUE_NO)) }
+        if let v = item.keepAlive { d.rows.append((ROW_KEEP_ALIVE, v)) }
+        if let v = item.schedule { d.rows.append((ROW_TRIGGER, v)) }
+
+        // --- binary
+        guard let program = item.program else {
+            d.warnings.append(WARN_NO_PROGRAM)
+            return d
+        }
+        d.rows.append((ROW_EXECUTABLE, program))
+        if item.arguments.count > 1 {
+            d.rows.append((ROW_ARGUMENTS, item.arguments.dropFirst().joined(separator: ARGUMENT_SEPARATOR)))
+        }
+        if !item.associatedBundleIDs.isEmpty {
+            d.rows.append((ROW_ASSOCIATED_APP, item.associatedBundleIDs.joined(separator: LIST_SEPARATOR)))
+        }
+        guard fm.fileExists(atPath: program) else {
+            d.warnings.append(WARN_MISSING_BINARY)
+            return d
+        }
+
+        // Enclosing .app bundle, if any
+        if let range = program.range(of: APP_BUNDLE_MARKER, options: .backwards) {
+            let appPath = String(program[..<range.lowerBound]) + APP_BUNDLE_EXTENSION
+            if let b = Bundle(path: appPath) {
+                let name = (appPath as NSString).lastPathComponent
+                let ver = b.infoDictionary?[BUNDLE_KEY_SHORT_VERSION] as? String ?? VALUE_UNKNOWN
+                d.rows.append((ROW_PART_OF_APP, String(format: APP_NAME_VERSION_FORMAT, name, ver)))
+                if let id = b.bundleIdentifier { d.rows.append((ROW_BUNDLE_ID, id)) }
+            }
+        }
+
+        // Code signature (codesign prints its details on stderr)
+        let cs = Shell.run(TOOL_CODESIGN, CODESIGN_DISPLAY_ARGS + [program], timeout: CODESIGN_DISPLAY_TIMEOUT_SECONDS)
+        let csText = cs.stderr
+        if cs.status != 0 {
+            d.rows.append((ROW_SIGNATURE, csText.contains(CODESIGN_NOT_SIGNED_MARKER)
+                           ? VALUE_NOT_SIGNED
+                           : csText.trimmingCharacters(in: .whitespacesAndNewlines)))
+        } else {
+            let lines = csText.split(separator: "\n").map(String.init)
+            let authorities = lines.filter { $0.hasPrefix(CODESIGN_PREFIX_AUTHORITY) }
+                                   .map { String($0.dropFirst(CODESIGN_PREFIX_AUTHORITY.count)) }
+            if let first = authorities.first { d.rows.append((ROW_SIGNED_BY, first)) }
+            if let team = lines.first(where: { $0.hasPrefix(CODESIGN_PREFIX_TEAM) })?.dropFirst(CODESIGN_PREFIX_TEAM.count) {
+                d.rows.append((ROW_TEAM_ID, String(team)))
+            }
+            if let ident = lines.first(where: { $0.hasPrefix(CODESIGN_PREFIX_IDENTIFIER) })?.dropFirst(CODESIGN_PREFIX_IDENTIFIER.count) {
+                d.rows.append((ROW_CODE_ID, String(ident)))
+            }
+            if authorities.isEmpty { d.rows.append((ROW_SIGNATURE, VALUE_ADHOC_SIGNED)) }
+            let verify = Shell.run(TOOL_CODESIGN, CODESIGN_VERIFY_ARGS + [program], timeout: CODESIGN_VERIFY_TIMEOUT_SECONDS)
+            d.rows.append((ROW_SIGNATURE_OK, verify.status == 0 ? VALUE_YES : String(format: VALUE_INVALID_FORMAT, verify.output)))
+        }
+        return d
+    }
+}

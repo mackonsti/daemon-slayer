@@ -1,0 +1,9 @@
+//
+//  Version.xcconfig
+//
+// Configuration settings file format documentation can be found at:
+// https://help.apple.com/xcode/#/dev745c5c974
+
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 20261210
+COPYRIGHT = Copyright ©2026 MacKonsti. All rights reserved.
