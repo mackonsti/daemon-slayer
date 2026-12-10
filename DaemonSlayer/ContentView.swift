@@ -30,8 +30,7 @@ private let SYMBOL_MISSING_BINARY = "exclamationmark.triangle.fill"
 private let SYMBOL_PARSE_ERROR = "xmark.octagon.fill"
 private let SYMBOL_INFO = "info.circle"
 private let HELP_PROTECTED = "Apple system job — protected"
-private let HELP_MISSING_BINARY = "Executable not found — likely left over from an uninstalled app"
-private let HELP_PARSE_ERROR = "Plist could not be parsed"
+private let WARNING_TOOLTIP_SEPARATOR = "\n"  // between several problems in the row's ⚠ tooltip
 private let HELP_INFO = "Show details"
 
 // Bottom bar
@@ -284,11 +283,12 @@ struct ItemRow: View {
             if item.isProtected {
                 Image(systemName: SYMBOL_PROTECTED).foregroundColor(.secondary).help(HELP_PROTECTED)
             }
-            if item.binaryMissing {
-                Image(systemName: SYMBOL_MISSING_BINARY).foregroundColor(.orange).help(HELP_MISSING_BINARY)
-            }
+            // Same problems the ⓘ popover lists; hover shows them. A broken plist gets the red icon instead.
+            let warnings = item.warnings
             if item.parseError != nil {
-                Image(systemName: SYMBOL_PARSE_ERROR).foregroundColor(.red).help(HELP_PARSE_ERROR)
+                Image(systemName: SYMBOL_PARSE_ERROR).foregroundColor(.red).help(warnings.joined(separator: WARNING_TOOLTIP_SEPARATOR))
+            } else if !warnings.isEmpty {
+                Image(systemName: SYMBOL_MISSING_BINARY).foregroundColor(.orange).help(warnings.joined(separator: WARNING_TOOLTIP_SEPARATOR))
             }
 
             Spacer(minLength: ROW_TRAILING_MIN_SPACER)

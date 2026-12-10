@@ -6,6 +6,7 @@ import Foundation
 private let ROW_LABEL          = "Label"
 private let ROW_FILE           = "File"
 private let ROW_OWNER_MODE     = "Owner / Mode"
+private let ROW_SIZE           = "Size"
 private let ROW_MODIFIED       = "Modified"
 private let ROW_DOMAIN         = "Domain"
 private let ROW_STATE          = "State"
@@ -17,8 +18,8 @@ private let ROW_KEEP_ALIVE     = "KeepAlive"
 private let ROW_TRIGGER        = "Trigger"
 private let ROW_EXECUTABLE     = "Executable"
 private let ROW_ARGUMENTS      = "Arguments"
-private let ROW_ASSOCIATED_APP = "Associated app"
-private let ROW_PART_OF_APP    = "Part of app"
+private let ROW_ASSOCIATED_APP = "Associated to"
+private let ROW_PART_OF_APP    = "Part of"
 private let ROW_BUNDLE_ID      = "Bundle ID"
 private let ROW_SIGNATURE      = "Signature"
 private let ROW_SIGNED_BY      = "Signed by"
@@ -40,12 +41,6 @@ private let APP_NAME_VERSION_FORMAT = "%@ %@"
 private let OCTAL_RADIX             = 8
 private let ARGUMENT_SEPARATOR      = " "
 private let LIST_SEPARATOR          = ", "
-
-// Warnings
-private let WARN_PARSE_FORMAT   = "Plist could not be parsed: %@"
-private let WARN_NO_LABEL       = "No Label key: launchd cannot load this file (empty or neutralised stub plist)."
-private let WARN_NO_PROGRAM     = "No Program / ProgramArguments key found."
-private let WARN_MISSING_BINARY = "Executable not found — this job is probably left over from an uninstalled app."
 
 // launchctl print keys
 private let LAUNCHCTL_KEY_STATE     = "state"
@@ -86,15 +81,18 @@ enum Inspector {
             let owner = attrs[.ownerAccountName] as? String ?? VALUE_UNKNOWN
             let perms = (attrs[.posixPermissions] as? Int).map { String($0, radix: OCTAL_RADIX) } ?? VALUE_UNKNOWN
             d.rows.append((ROW_OWNER_MODE, String(format: OWNER_MODE_FORMAT, owner, perms)))
+            if let size = attrs[.size] as? NSNumber {
+                // e.g. "512 bytes", or "2 KB (1,834 bytes)"
+                let f = ByteCountFormatter()
+                f.countStyle = .file
+                f.includesActualByteCount = true
+                d.rows.append((ROW_SIZE, f.string(fromByteCount: size.int64Value)))
+            }
             if let m = attrs[.modificationDate] as? Date {
                 d.rows.append((ROW_MODIFIED, DateFormatter.localizedString(from: m, dateStyle: .medium, timeStyle: .short)))
             }
         }
-        if let e = item.parseError {
-            d.warnings.append(String(format: WARN_PARSE_FORMAT, e))
-        } else if item.label == nil {
-            d.warnings.append(WARN_NO_LABEL)
-        }
+        d.warnings = item.warnings
 
         // --- launchd runtime
         d.rows.append((ROW_DOMAIN, item.category.launchDomain))
@@ -114,10 +112,7 @@ enum Inspector {
         if let v = item.schedule { d.rows.append((ROW_TRIGGER, v)) }
 
         // --- binary
-        guard let program = item.program else {
-            d.warnings.append(WARN_NO_PROGRAM)
-            return d
-        }
+        guard let program = item.program else { return d }
         d.rows.append((ROW_EXECUTABLE, program))
         if item.arguments.count > 1 {
             d.rows.append((ROW_ARGUMENTS, item.arguments.dropFirst().joined(separator: ARGUMENT_SEPARATOR)))
@@ -125,10 +120,7 @@ enum Inspector {
         if !item.associatedBundleIDs.isEmpty {
             d.rows.append((ROW_ASSOCIATED_APP, item.associatedBundleIDs.joined(separator: LIST_SEPARATOR)))
         }
-        guard fm.fileExists(atPath: program) else {
-            d.warnings.append(WARN_MISSING_BINARY)
-            return d
-        }
+        guard !item.binaryMissing else { return d }
 
         // Enclosing .app bundle, if any
         if let range = program.range(of: APP_BUNDLE_MARKER, options: .backwards) {

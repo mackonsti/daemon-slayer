@@ -4,7 +4,7 @@ A small SwiftUI app (macOS 11+) that lists launchd agents and daemons, and can u
 
 ## Build
 - **Xcode 15.4:** open `DaemonSlayer.xcodeproj` and press Run.
-- **Terminal:** `./build.sh` makes a clean, size-optimised, stripped, Universal (arm64 + x86_64) Release build at `build/Daemon Slayer.app`. `./build.sh debug` makes a Debug build.
+- **Terminal:** `./git_build.sh` makes a clean, size-optimised, stripped, Universal (arm64 & x86_64) Release build at `build/Daemon Slayer.app`. `./build.sh debug` makes a Debug build.
 - **Version and copyright** come from `Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, `COPYRIGHT`). Write values there without quote marks: xcconfig files keep quotes as part of the value.
 - **No entitlements file is needed.** The application is not sandboxed and doesn't use the hardened runtime. Even with hardened runtime (needed for notarization) it would need no entitlements, because it controls other apps only by launching command-line tools.
 

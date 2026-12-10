@@ -24,6 +24,12 @@ private let STATE_TEXT_LOADED         = "Loaded, not running"
 private let STATE_TEXT_NOT_LOADED     = "Not loaded"
 private let STATE_TEXT_UNKNOWN        = "Unknown"
 
+// Problems shown both as the row's ⚠ tooltip and in the ⓘ popover
+private let WARN_PARSE_FORMAT   = "Plist could not be parsed: %@"
+private let WARN_NO_LABEL       = "No Label key: launchd cannot load this file (empty or neutralised stub plist)."
+private let WARN_NO_PROGRAM     = "No Program / ProgramArguments key found."
+private let WARN_MISSING_BINARY = "Executable not found — likely left over from an uninstalled application?"
+
 /// The three locations the original script walks through.
 enum Category: Int, CaseIterable, Identifiable {
     case userAgents, systemAgents, systemDaemons
@@ -102,9 +108,19 @@ struct LaunchItem: Identifiable {
     /// Apple's own jobs are never offered for removal.
     var isProtected: Bool { (label ?? fileName).lowercased().hasPrefix(PROTECTED_LABEL_PREFIX) }
 
+    /// A program is set but its file does not exist (a path that never resolved to an absolute one counts as missing).
     var binaryMissing: Bool {
-        guard let p = program, p.hasPrefix(ABSOLUTE_PATH_PREFIX) else { return false }
-        return !FileManager.default.fileExists(atPath: p)
+        guard let p = program else { return false }
+        return !p.hasPrefix(ABSOLUTE_PATH_PREFIX) || !FileManager.default.fileExists(atPath: p)
+    }
+
+    /// Everything wrong with this job. The single source for the row's ⚠ / ⛔ icon and the popover.
+    var warnings: [String] {
+        if let e = parseError { return [String(format: WARN_PARSE_FORMAT, e)] }
+        var w: [String] = []
+        if label == nil { w.append(WARN_NO_LABEL) }
+        if program == nil { w.append(WARN_NO_PROGRAM) } else if binaryMissing { w.append(WARN_MISSING_BINARY) }
+        return w
     }
 }
 
