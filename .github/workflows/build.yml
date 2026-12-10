@@ -1,0 +1,101 @@
+name: Build Application Release
+
+on:
+  push:
+    branches: [ main ]
+  release:
+    types: [created]
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  APP_NAME: "Daemon Slayer"
+  DMG_TITLE: "Daemon-Slayer"
+  PROJECT: DaemonSlayer.xcodeproj
+  SCHEME: DaemonSlayer
+  DERIVED_DATA: build
+
+# Needed only to attach the DMG to a GitHub release
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v5
+
+    - name: Select Xcode
+      run: |
+        sudo xcode-select -switch /Applications/Xcode.app
+        xcodebuild -version
+
+    # Same settings as the local build script: clean, size-optimised (-Osize from the project),
+    # stripped, Universal (arm64 + x86_64), ad-hoc signed ("-", no certificate needed)
+    - name: Build application
+      run: |
+        xcodebuild \
+          -project "$PROJECT" \
+          -scheme "$SCHEME" \
+          -configuration Release \
+          -derivedDataPath "$DERIVED_DATA" \
+          -destination 'generic/platform=macOS' \
+          ARCHS="arm64 x86_64" \
+          ONLY_ACTIVE_ARCH=NO \
+          DEPLOYMENT_POSTPROCESSING=YES \
+          STRIP_INSTALLED_PRODUCT=YES \
+          STRIP_STYLE=all \
+          clean build
+
+    - name: Verify Universal binary and signature
+      run: |
+        APP="$DERIVED_DATA/Build/Products/Release/$APP_NAME.app"
+        BIN="$APP/Contents/MacOS/$APP_NAME"
+        echo "Main binary info:"
+        lipo -info "$BIN"
+        for arch in arm64 x86_64; do
+            lipo "$BIN" -verify_arch "$arch" || { echo "ERROR: binary is missing $arch (Universal required)"; exit 1; }
+        done
+        file "$BIN"
+        codesign --verify --strict "$APP" && echo "Ad-hoc signature valid"
+        echo "APP=$APP" >> "$GITHUB_ENV"
+
+    # Tag builds use the GitHub tag (v1.2.0 → 1.2.0); other builds use Version.xcconfig + commit
+    - name: Set build version
+      run: |
+        if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+        else
+            BASE=$(sed -n 's/^MARKETING_VERSION *= *//p' Version.xcconfig | tr -d '[:space:]')
+            VERSION="${BASE}-dev-${GITHUB_SHA::7}"
+        fi
+        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "Version: $VERSION"
+
+    - name: Create DMG
+      run: |
+        DMG_NAME="${DMG_TITLE}-${VERSION}-universal.dmg"
+        echo "Creating DMG: $DMG_NAME"
+        mkdir -p build_artifacts dmg
+        cp -R "$APP" dmg/
+        ln -s /Applications dmg/Applications
+        hdiutil create \
+          -volname "$APP_NAME" \
+          -srcfolder dmg \
+          -ov -format UDZO \
+          "build_artifacts/$DMG_NAME"
+        echo "DMG_NAME=$DMG_NAME" >> "$GITHUB_ENV"
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v5
+      with:
+        name: ${{ env.DMG_TITLE }}
+        path: build_artifacts/${{ env.DMG_NAME }}
+
+    - name: Upload to release
+      if: github.event_name == 'release'
+      uses: softprops/action-gh-release@v3
+      with:
+        files: build_artifacts/${{ env.DMG_NAME }}
