@@ -29,13 +29,13 @@ private let PAGE_SCROLL_OVERLAP: CGFloat = 24
 private let MENU_ABOUT_FORMAT = "About %@"
 private let MENU_QUIT_FORMAT = "Quit %@"
 private let MENU_HIDE_FORMAT = "Hide %@"
-private let MENU_FILE = "File"
+private let MENU_SERVICES = "Services"
 private let MENU_HIDE_OTHERS = "Hide Others"
 private let MENU_SHOW_ALL = "Show All"
 private let KEY_QUIT = "q"
 private let KEY_HIDE = "h"
 private let KEY_NONE = ""
-private let MENU_OPEN_LOGIN_ITEMS = "Open Login Items"
+private let MENU_SHOW_LOGIN_ITEMS = "Show Login Items"
 private let KEY_LOGIN_ITEMS = "l"   // with Shift: ⇧⌘L
 /// macOS 11–12: System Preferences › Users & Groups (Login Items is a tab there).
 private let USERS_GROUPS_PANE_URL = "x-apple.systempreferences:com.apple.preferences.users"
@@ -221,33 +221,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let main = NSMenu()
         let name = ProcessInfo.processInfo.processName
 
-        // The first menu is always shown under the app's name by macOS.
+        // The application menu (shown under the app's name), in Apple's standard order:
+        // About · app command · Services · Hide/Hide Others/Show All · Quit.
+        // There are no other menus.
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: String(format: MENU_ABOUT_FORMAT, name),
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
+        let loginItems = appMenu.addItem(withTitle: MENU_SHOW_LOGIN_ITEMS,
+                                         action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
+        loginItems.keyEquivalentModifierMask = [.command, .shift]
+        loginItems.target = self
+        appMenu.addItem(.separator())
+        let servicesItem = appMenu.addItem(withTitle: MENU_SERVICES, action: nil, keyEquivalent: KEY_NONE)
+        let servicesMenu = NSMenu(title: MENU_SERVICES)
+        servicesItem.submenu = servicesMenu
+        NSApp.servicesMenu = servicesMenu   // macOS fills it in
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: String(format: MENU_HIDE_FORMAT, name),
+                        action: #selector(NSApplication.hide(_:)), keyEquivalent: KEY_HIDE)
+        let others = appMenu.addItem(withTitle: MENU_HIDE_OTHERS,
+                                     action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: KEY_HIDE)
+        others.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: MENU_SHOW_ALL,
+                        action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: KEY_NONE)
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: String(format: MENU_QUIT_FORMAT, name),
                         action: #selector(NSApplication.terminate(_:)), keyEquivalent: KEY_QUIT)
         appItem.submenu = appMenu
         main.addItem(appItem)
-
-        let fileItem = NSMenuItem()
-        let fileMenu = NSMenu(title: MENU_FILE)
-        let loginItems = fileMenu.addItem(withTitle: MENU_OPEN_LOGIN_ITEMS,
-                                          action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
-        loginItems.keyEquivalentModifierMask = [.command, .shift]
-        loginItems.target = self
-        fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: String(format: MENU_HIDE_FORMAT, name),
-                         action: #selector(NSApplication.hide(_:)), keyEquivalent: KEY_HIDE)
-        let others = fileMenu.addItem(withTitle: MENU_HIDE_OTHERS,
-                                      action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: KEY_HIDE)
-        others.keyEquivalentModifierMask = [.command, .option]
-        fileMenu.addItem(withTitle: MENU_SHOW_ALL,
-                         action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: KEY_NONE)
-        fileItem.submenu = fileMenu
-        main.addItem(fileItem)
         return main
     }
 }
