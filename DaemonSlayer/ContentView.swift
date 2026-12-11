@@ -36,6 +36,7 @@ private let SYMBOL_PROTECTED = "lock.fill"
 private let SYMBOL_MISSING_BINARY = "exclamationmark.triangle.fill"
 private let SYMBOL_PARSE_ERROR = "xmark.octagon.fill"
 private let SYMBOL_DISABLED = "nosign"
+private let SYMBOL_HIDDEN = "eye.slash.fill"
 
 // Right-click menu on a row
 private let MENU_ENABLE = "Enable"
@@ -48,6 +49,7 @@ private let MENU_REASON_APPLE = "Apple system job"
 private let HELP_DISABLED = "Disabled in launchd: it will not load until enabled again (launchctl enable, or System Settings → Login Items)"
 private let HELP_INFO = "Show details"
 private let HELP_PROTECTED = "Apple system job — protected"
+private let HELP_HIDDEN = "This is a hidden file that is suspicious and may hide malware; further analysis is strongly recommended."
 private let SYMBOL_INFO = "info.circle"
 private let WARNING_TOOLTIP_SEPARATOR = "\n"  // between several problems in the row's ⚠ tooltip
 
@@ -330,7 +332,7 @@ struct ItemRow: View {
             Text(item.fileName)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .foregroundColor(item.isProtected ? .secondary : .primary)
+                .foregroundColor(item.isHidden ? .red : (item.isProtected ? .secondary : .primary))
 
             if item.isDisabled {
                 Image(systemName: SYMBOL_DISABLED).foregroundColor(.red).help(HELP_DISABLED)
@@ -344,6 +346,9 @@ struct ItemRow: View {
                 Image(systemName: SYMBOL_PARSE_ERROR).foregroundColor(.red).help(warnings.joined(separator: WARNING_TOOLTIP_SEPARATOR))
             } else if !warnings.isEmpty {
                 Image(systemName: SYMBOL_MISSING_BINARY).foregroundColor(.orange).help(warnings.joined(separator: WARNING_TOOLTIP_SEPARATOR))
+            }
+            if item.isHidden {
+                Image(systemName: SYMBOL_HIDDEN).foregroundColor(.red).help(HELP_HIDDEN)
             }
 
             Spacer(minLength: ROW_TRAILING_MIN_SPACER)
@@ -391,9 +396,7 @@ struct ItemRow: View {
         if item.isProtected { return MENU_REASON_APPLE }
         return nil
     }
-
 }
-
 
 /// The one place state colours are defined; rows and the legend both use it, so they always match.
 func stateColor(_ state: RuntimeState) -> Color {

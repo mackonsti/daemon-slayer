@@ -3,7 +3,6 @@ import AppKit
 // MARK: - Constants
 
 private let PLIST_FILE_SUFFIX = ".plist"
-private let HIDDEN_FILE_PREFIX = "."
 private let ABSOLUTE_PATH_PREFIX = "/"
 
 // launchd plist keys
@@ -67,7 +66,8 @@ enum Scanner {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: category.directory.path) else { return [] }
         var items = names
-            .filter { $0.lowercased().hasSuffix(PLIST_FILE_SUFFIX) && !$0.hasPrefix(HIDDEN_FILE_PREFIX) }
+            // Hidden (dot-named) plists are included on purpose: launchd loads them too.
+            .filter { $0.lowercased().hasSuffix(PLIST_FILE_SUFFIX) }
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
             .map { parse(category.directory.appendingPathComponent($0), category) }
 

@@ -20,6 +20,7 @@ A small SwiftUI app (macOS 11+) that lists launchd agents and daemons, and can u
   - ⚠️ means something is wrong with the job: no Label, no program, or a missing executable (most likely a leftover from an uninstalled app). Hover over it for the reason. A red ⛔ means the .plist can't be read at all.
   - 🚫 (red) means the job is disabled in launchd (`launchctl disable`, or System Settings → Login Items): it won't load until enabled again.
   - 🔒 marks `com.apple.*` jobs, which are protected and can't be selected.
+  - A red filename with a red eye-slash icon marks a **hidden** .plist: its name starts with a dot, so Finder does *not* show it, yet launchd still loads it. That's a known way for malware to hide; such entries deserve a closer look. They can be removed like any other entry and typing the dot in Search finds them (for example `.com`).
 - The ⓘ button shows details: the .plist's owner, permissions, size and date, the launchd state, whether it is disabled, PID, run count and last exit code, the keys that trigger the job, the executable, the app it belongs to and the code signature (signer, Team ID, whether the signature is valid).
 - **File → Open Login Items** (⇧⌘L) opens System Settings → General → Login Items on macOS 13+, where background items can be switched off. On macOS 11–12 it opens Users & Groups, whose Login Items tab lists only apps.
 - **Right-click a job → Enable / Disable** (one job at a time; the .plist stays where it is):

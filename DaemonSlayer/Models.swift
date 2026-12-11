@@ -17,6 +17,7 @@ let LAUNCH_DOMAIN_SYSTEM = "system"
 
 /// Jobs whose Label (or file name) starts with this are never offered for removal.
 private let PROTECTED_LABEL_PREFIX = "com.apple."
+private let HIDDEN_FILE_PREFIX = "."
 private let ABSOLUTE_PATH_PREFIX = "/"
 
 private let STATE_TEXT_RUNNING_FORMAT = "Running (PID %@)"
@@ -26,8 +27,8 @@ private let STATE_TEXT_UNKNOWN        = "Unknown"
 
 // Problems shown both as the row's ⚠ tooltip and in the ⓘ popover
 private let WARN_PARSE_FORMAT   = "Plist could not be parsed: %@"
-private let WARN_NO_LABEL       = "No Label key: launchd cannot load this file (empty or neutralised stub plist)."
-private let WARN_NO_PROGRAM     = "No Program / ProgramArguments key found."
+private let WARN_NO_LABEL       = "No \"Label\" key: launchd cannot load this file (empty or neutralised stub plist)."
+private let WARN_NO_PROGRAM     = "No \"Program\" / \"ProgramArguments\" key found."
 private let WARN_MISSING_BINARY = "Executable not found — likely left over from an uninstalled application?"
 
 /// The three locations the original script walks through.
@@ -106,6 +107,9 @@ struct LaunchItem: Identifiable {
     var isDisabled = false
 
     var fileName: String { url.lastPathComponent }
+
+    /// Name starts with a dot: hidden in Finder, yet still loaded by launchd.
+    var isHidden: Bool { fileName.hasPrefix(HIDDEN_FILE_PREFIX) }
 
     /// Apple's own jobs are never offered for removal.
     var isProtected: Bool { (label ?? fileName).lowercased().hasPrefix(PROTECTED_LABEL_PREFIX) }
