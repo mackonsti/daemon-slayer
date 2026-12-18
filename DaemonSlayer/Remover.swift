@@ -6,10 +6,13 @@ private let PLIST_SUFFIX = ".plist"  // same test as the scanner: a file named j
 private let PATH_SEPARATOR = "/"
 
 // Staging folder (root moves files here, then hands them back to the user)
-private let STAGING_RELATIVE_PATH = "Library/Application Support/Daemon Slayer/Staging"
-private let STAGING_PERMISSIONS = 0o700
-private let STAGED_NAME_FORMAT = "%@-%@"  // <index>-<original file name>
 private let OWNER_FORMAT = "%@:%@"  // uid:gid
+private let STAGED_INDEX_PREFIX_PATTERN = "^[0-9]+-"  // the "<index>-" part of a staged name
+private let STAGED_NAME_FORMAT = "%@-%@"  // <index>-<original file name>
+private let STAGING_PERMISSIONS = 0o700
+
+/// Inside the user's home: Library/Application Support/<app name>/Staging (the name is APP_NAME).
+private let STAGING_RELATIVE_PATH = "Library/Application Support/\(APP_NAME)/Staging"
 
 // launchctl
 private let LAUNCHCTL_BOOTOUT = "bootout"
@@ -21,13 +24,16 @@ private let SCRIPT_EXIT = "exit 0"
 private let SCRIPT_LINE_SEPARATOR = "\n"
 private let SCRIPT_ARG_SEPARATOR = " "
 private let SCRIPT_MOVE_FORMAT = "/bin/mv -n -- %@ %@ && /usr/sbin/chown -h %@ %@"  // src dst owner dst
+
 /// A daemon is unloaded only once its plist really left the folder: nothing half-done if the move fails.
-private let SCRIPT_IF_STAGED_FORMAT = "[ -e %@ ] && %@"  // staged-path command
+/// `-e` follows links (false for a link whose target is gone), so `-L` accepts the link itself.
+private let SCRIPT_IF_STAGED_FORMAT = "{ [ -e %@ ] || [ -L %@ ]; } && %@"  // staged-path staged-path command
 
 /// Runs a command and prints: DK<TAB>index<TAB>step<TAB>exit-code<TAB>message (tabs/newlines flattened)
 private let SCRIPT_REPORT_FORMAT = "o=$( { %@; } 2>&1); rc=$?; printf 'DK\\t%@\\t%@\\t%%s\\t%%s\\n' \"$rc\" \"$(printf %%s \"$o\" | tr '\\t\\n' '  ')\""
+
 /// Main text of the macOS password dialog (instead of the default "osascript wants to make changes").
-private let ADMIN_PROMPT_FORMAT = "Daemon Slayer needs your administrator password to unload and remove %@ item%@ from /Library."
+private let ADMIN_PROMPT_FORMAT = "%@ needs your administrator password to unload and remove %@ item%@ from /Library."  // app name, count, plural suffix
 private let ADMIN_PROMPT_PLURAL_SUFFIX = "s"
 private let ADMIN_PROMPT_SINGULAR_COUNT = 1
 
@@ -69,7 +75,8 @@ private let MSG_JOINER = " "
 ///
 /// Guards:
 ///  • a path is only touched if it sits directly in one of the three known folders,
-///    is a regular .plist file, and is not an Apple (com.apple.*) job;
+///    is a .plist file (an ordinary file, a link or a named pipe; never a folder, device or socket),
+///    and is not a genuine Apple job (a com.apple.* name whose executable is signed by Apple);
 ///  • no shell is used for user-level work; root work is one generated script whose every
 ///    argument is single-quoted, run through one standard macOS admin prompt per batch;
 ///  • root never overwrites anything (`mv -n` into a fresh private folder), and each move is verified;
@@ -164,7 +171,7 @@ enum Remover {
         }
 
         let (script, staged) = adminScript(for: items, staging: staging)
-        let prompt = String(format: ADMIN_PROMPT_FORMAT, String(items.count),
+        let prompt = String(format: ADMIN_PROMPT_FORMAT, APP_NAME, String(items.count),
                             items.count == ADMIN_PROMPT_SINGULAR_COUNT ? "" : ADMIN_PROMPT_PLURAL_SUFFIX)
         let r = Shell.runAsAdmin(script, prompt: prompt)
 
@@ -179,7 +186,7 @@ enum Remover {
         let messages = parseReport(r.stdout)
 
         for (i, item) in items.enumerated() {
-            let moved = !fm.fileExists(atPath: item.url.path) && fm.fileExists(atPath: staged[i].path)
+            let moved = wasMoved(from: item.url.path, to: staged[i].path)
             guard moved else {
                 // Not moved, so not unloaded either: the job is untouched.
                 let why = messages[String(format: REPORT_KEY_FORMAT, String(i), REPORT_STEP_MOVE)]
@@ -221,9 +228,62 @@ enum Remover {
         return issues
     }
 
+    /// Plists left behind in the staging folder by a removal that was cut short (the app quit
+    /// or crashed after root moved them out of their folder, before they reached the Trash).
+    /// Only looks: nothing is moved or deleted here.
+    static func stagingLeftovers() -> [URL] {
+        let fm = FileManager.default
+        let base = fm.homeDirectoryForCurrentUser.appendingPathComponent(STAGING_RELATIVE_PATH, isDirectory: true)
+        let batches = (try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil, options: [])) ?? []
+        return batches.flatMap { batch in
+            (try? fm.contentsOfDirectory(at: batch, includingPropertiesForKeys: nil, options: [])) ?? []
+        }
+    }
+
+    /// Finishes an interrupted removal: every plist left in the staging folder goes to the Trash
+    /// (recoverable from there), under its original name, and the emptied batch folders are removed.
+    /// Returns how many went to the Trash; any plist that cannot be moved stays in staging.
+    static func trashStagingLeftovers() -> Int {
+        let fm = FileManager.default
+        var trashed = 0
+        for file in stagingLeftovers() {
+            do {
+                var result: NSURL?
+                try fm.trashItem(at: file, resultingItemURL: &result)   // a link is moved as a link, never followed
+                trashed += 1
+                // Staged names are "<index>-<original name>": give the original name back where possible.
+                let original = file.lastPathComponent.replacingOccurrences(of: STAGED_INDEX_PREFIX_PATTERN, with: "", options: .regularExpression)
+                if let t = result as URL?, t.lastPathComponent != original {
+                    try? fm.moveItem(at: t, to: t.deletingLastPathComponent().appendingPathComponent(original))
+                }
+            } catch {
+                // stays in staging; the next launch tries again
+            }
+            rmdir(file.deletingLastPathComponent().path)   // removes the batch folder only once it is empty
+        }
+        // Batch folders that were already empty (a removal cut short before anything was moved).
+        let base = fm.homeDirectoryForCurrentUser.appendingPathComponent(STAGING_RELATIVE_PATH, isDirectory: true)
+        for batch in (try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil, options: [])) ?? [] {
+            rmdir(batch.path)   // only succeeds on an empty folder
+        }
+        return trashed
+    }
+
+    /// Does the path exist, looking at the entry itself? Unlike FileManager.fileExists this does not
+    /// follow a symbolic link, so a link whose target is gone (a "dangling" link) still counts as there.
+    static func existsWithoutFollowingLinks(_ path: String) -> Bool {
+        var st = stat()
+        return lstat(path, &st) == 0
+    }
+
+    /// The entry left its folder and arrived at the staging path (works for links, even dangling ones).
+    static func wasMoved(from source: String, to staged: String) -> Bool {
+        !existsWithoutFollowingLinks(source) && existsWithoutFollowingLinks(staged)
+    }
+
     /// The root shell script for a batch, and where each plist will be staged.
-    /// Every path and label is single-quoted; the script never stops early and always exits 0,
-    /// reporting each step on its own line instead.
+    /// Every path and label is single-quoted; the script never stops early and always
+    /// exits 0, reporting each step on its own line instead.
     static func adminScript(for items: [LaunchItem], staging: URL) -> (script: String, staged: [URL]) {
         let owner = String(format: OWNER_FORMAT, String(getuid()), String(getgid()))
         var staged: [URL] = []
@@ -238,8 +298,8 @@ enum Remover {
             if item.category == .systemDaemons, let label = item.label {
                 let target = String(format: SERVICE_TARGET_FORMAT, LAUNCH_DOMAIN_SYSTEM, label)
                 let cmd = [TOOL_LAUNCHCTL, LAUNCHCTL_BOOTOUT, target].map(Shell.quote).joined(separator: SCRIPT_ARG_SEPARATOR)
-                lines.append(report(String(format: SCRIPT_IF_STAGED_FORMAT, Shell.quote(dest.path), cmd),
-                                    index: i, step: REPORT_STEP_UNLOAD))
+                lines.append(report(String(format: SCRIPT_IF_STAGED_FORMAT, Shell.quote(dest.path),
+                     Shell.quote(dest.path), cmd), index: i, step: REPORT_STEP_UNLOAD))
             }
         }
         lines.append(SCRIPT_EXIT)

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // MARK: - Constants
 
@@ -7,8 +7,21 @@ private let STATUS_SCANNING  = "Scanning…"
 private let STATUS_REMOVING  = "Removing…"
 private let STATUS_ENABLING  = "Enabling…"
 private let STATUS_DISABLING = "Disabling…"
+
+/// Played when leftovers from an interrupted removal were moved to the Trash at launch: the first of
+/// these Finder/Dock trash sounds that exists on this Mac (searched for by file name inside the CoreAudio
+/// component, so it is found wherever this macOS version keeps it), in this order of preference.
+private let STAGING_TRASHED_SOUND_FILES = ["move to trash.aif", "drag to trash.aif", "empty trash.aif"]
+private let SYSTEM_SOUNDS_SEARCH_ROOT = "/System/Library/Components/CoreAudio.component"
+
+/// Used if none of those files can be found: the name of a system sound (the files in
+/// /System/Library/Sounds). Exact alternatives:
+///   "Basso"  "Blow"  "Bottle"  "Frog"  "Funk"    "Glass"      "Hero"
+///   "Morse"  "Ping"  "Pop"     "Purr"  "Sosumi"  "Submarine"  "Tink"
+private let STAGING_TRASHED_FALLBACK_SOUND_NAME = "Sosumi"
+
 /// Switching back to the app re-scans only if the last scan is at least this old.
-/// (Launch and every removal always re-scan.)
+/// (Launch and every removal always re-scan)
 private let REFRESH_MIN_INTERVAL_SECONDS: TimeInterval = 120
 
 final class Store: ObservableObject {
@@ -30,6 +43,9 @@ final class Store: ObservableObject {
     /// A Remove where other selected items went through without any problem.
     @Published private(set) var othersSucceeded = false
     @Published var showIssues = false
+
+    /// Jobs the user unlocked in this session (their ids). Never saved: a restart locks them again.
+    private var unlockedIDs: Set<String> = []
 
     /// Search text; the list shows only jobs whose file name or label contains it (any case).
     /// Setting it also opens every collapsed section with matches, in the same update, so the
@@ -106,8 +122,8 @@ final class Store: ObservableObject {
         return !ids.isEmpty && ids.allSatisfy(selected.contains)
     }
 
-    /// Removes exactly the items the user confirmed. Never dropped: if a scan is still running
-    /// it waits behind it on the serial queue.
+    /// Removes exactly the items the user confirmed. Never dropped:
+    /// if a scan is still running it waits behind it on the serial queue.
     func remove(_ targets: [LaunchItem]) {
         guard !targets.isEmpty, !isModifying else { return }
         isModifying = true
@@ -125,6 +141,22 @@ final class Store: ObservableObject {
                 self.showIssues = !issues.isEmpty
             }
         }
+    }
+
+    /// Lets the user remove / enable / disable one protected job that
+    /// runs an interpreter (`canBeUnlocked`) for this session only.
+    func unlock(_ item: LaunchItem) {
+        guard item.canBeUnlocked, !isBusy else { return }
+        unlockedIDs.insert(item.id)
+        items = markingUnlocked(items)
+    }
+
+    /// Protects it again (and takes it out of the selection).
+    func lock(_ item: LaunchItem) {
+        guard !isBusy else { return }
+        unlockedIDs.remove(item.id)
+        selected.remove(item.id)
+        items = markingUnlocked(items)
     }
 
     /// Enables or disables one job (right-click menu), then re-scans the whole list.
@@ -148,6 +180,46 @@ final class Store: ObservableObject {
 
     // MARK: - Private
 
+    /// Moves any leftovers of an interrupted removal to the Trash and, if there were some, plays the
+    /// Trash sound. (Files that cannot be moved simply stay, and are tried again at the next launch.)
+    private func checkStagingLeftovers() {
+        queue.async {
+            guard Remover.trashStagingLeftovers() > 0 else { return }
+            let path = Store.systemSoundPath(STAGING_TRASHED_SOUND_FILES)
+            DispatchQueue.main.async {
+                let sound = path.flatMap { NSSound(contentsOfFile: $0, byReference: true) }
+                    ?? NSSound(named: STAGING_TRASHED_FALLBACK_SOUND_NAME)
+                sound?.play()
+            }
+        }
+    }
+
+    /// Full path of the first of these system sound files that exists, in the order given,
+    /// found by name anywhere inside the CoreAudio component (nil if this macOS has none of them).
+    static func systemSoundPath(_ fileNames: [String]) -> String? {
+        guard let walker = FileManager.default.enumerator(atPath: SYSTEM_SOUNDS_SEARCH_ROOT) else { return nil }
+        var found: [String: String] = [:]
+        for case let relative as String in walker {
+            let name = (relative as NSString).lastPathComponent
+            guard fileNames.contains(name), found[name] == nil else { continue }
+            found[name] = (SYSTEM_SOUNDS_SEARCH_ROOT as NSString).appendingPathComponent(relative)
+            if name == fileNames.first { break }   // the most preferred one: nothing better to look for
+        }
+        return fileNames.compactMap { found[$0] }.first
+    }
+
+    /// Sets `isUnlocked` on every item: only for ids the user unlocked, and only while the job
+    /// still qualifies (if its plist changed into something else, it is protected again).
+    private func markingUnlocked(_ all: [Category: [LaunchItem]]) -> [Category: [LaunchItem]] {
+        all.mapValues { list in
+            list.map { item in
+                var marked = item
+                marked.isUnlocked = unlockedIDs.contains(item.id) && item.canBeUnlocked
+                return marked
+            }
+        }
+    }
+
     private func begin(status text: String) {
         pendingJobs += 1
         isBusy = true
@@ -156,10 +228,17 @@ final class Store: ObservableObject {
 
     /// Replaces the whole list in one update, so it is populated all at once.
     private func finish(with scanned: [Category: [LaunchItem]]) {
-        items = scanned
+        items = markingUnlocked(scanned)
         lastScan = Date()
-        let valid = Set(scanned.values.flatMap { $0 }.filter { !$0.isProtected }.map(\.id))
+        let valid = Set(items.values.flatMap { $0 }.filter { !$0.isProtected }.map(\.id))
         selected = selected.intersection(valid)
+        // *****************************************************************************************
+        // *** STAGING LEFTOVERS CHECK, ACTIVE: at launch, right after the list first appears,   ***
+        // *** any plist left in the staging folder by an interrupted removal goes to the Trash, ***
+        // *** with a sound. To switch the feature off, comment out the ONE line below.          ***
+        // *****************************************************************************************
+        if !hasLoaded { checkStagingLeftovers() }
+        // *****************************************************************************************
         hasLoaded = true
         pendingJobs -= 1
         isBusy = pendingJobs > 0

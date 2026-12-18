@@ -72,7 +72,9 @@ enum Shell {
 
         if exited.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
-            _ = group.wait(timeout: .now() + .seconds(SHELL_TERMINATE_GRACE_SECONDS))
+            if group.wait(timeout: .now() + .seconds(SHELL_TERMINATE_GRACE_SECONDS)) == .timedOut, process.isRunning {
+                kill(process.processIdentifier, SIGKILL)   // ignored the polite request: force it
+            }
             return Result(status: SHELL_STATUS_TIMED_OUT, stdout: "",
                           stderr: String(format: SHELL_MSG_TIMED_OUT, String(Int(timeout))))
         }

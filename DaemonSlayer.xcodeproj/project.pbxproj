@@ -16,7 +16,9 @@
 		B10000000000000000000007 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* Store.swift */; };
 		B10000000000000000000008 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* ContentView.swift */; };
 		B10000000000000000000009 /* JobControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* JobControl.swift */; };
+		B1000000000000000000000A /* HelpWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* HelpWindow.swift */; };
 		D10000000000000000000004 /* DaemonSlayer.icns in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* DaemonSlayer.icns */; };
+		D10000000000000000000007 /* Help.html in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000006 /* Help.html */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,10 +31,12 @@
 		A10000000000000000000007 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		A10000000000000000000008 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000009 /* JobControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobControl.swift; sourceTree = "<group>"; };
+		A1000000000000000000000A /* HelpWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpWindow.swift; sourceTree = "<group>"; };
 		C10000000000000000000005 /* Daemon Slayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Daemon Slayer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000000000000000000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		D10000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D10000000000000000000003 /* DaemonSlayer.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = DaemonSlayer.icns; sourceTree = "<group>"; };
+		D10000000000000000000006 /* Help.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Help.html; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -60,6 +64,7 @@
 			children = (
 				A10000000000000000000008 /* ContentView.swift */,
 				A10000000000000000000001 /* DaemonSlayerApp.swift */,
+				A1000000000000000000000A /* HelpWindow.swift */,
 				A10000000000000000000005 /* Inspector.swift */,
 				A10000000000000000000009 /* JobControl.swift */,
 				A10000000000000000000002 /* Models.swift */,
@@ -85,6 +90,7 @@
 				D10000000000000000000001 /* Version.xcconfig */,
 				D10000000000000000000002 /* Info.plist */,
 				D10000000000000000000003 /* DaemonSlayer.icns */,
+				D10000000000000000000006 /* Help.html */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -143,6 +149,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D10000000000000000000004 /* DaemonSlayer.icns in Resources */,
+				D10000000000000000000007 /* Help.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,6 +165,7 @@
 				B10000000000000000000003 /* Scanner.swift in Sources */,
 				B10000000000000000000004 /* Shell.swift in Sources */,
 				B10000000000000000000005 /* Inspector.swift in Sources */,
+				B1000000000000000000000A /* HelpWindow.swift in Sources */,
 				B10000000000000000000006 /* Remover.swift in Sources */,
 				B10000000000000000000009 /* JobControl.swift in Sources */,
 				B10000000000000000000007 /* Store.swift in Sources */,

@@ -15,6 +15,7 @@ private let EMPTY_SECTION_INDENT: CGFloat = 26
 
 // Section header
 private let HEADER_SPACING: CGFloat = 6
+
 /// Moves the smaller path text down so it sits on the title's baseline.
 private let HEADER_PATH_VERTICAL_OFFSET: CGFloat = 1.0
 private let HELP_SELECT_ALL_FORMAT = "Select all in %@"
@@ -32,15 +33,19 @@ private let ROW_TRAILING_MIN_SPACER: CGFloat = 8
 private let STATUS_DOT_SIZE: CGFloat = 8
 private let STATUS_DOT_NOT_LOADED_OPACITY: Double = 0.4
 
-private let SYMBOL_PROTECTED = "lock.fill"
-private let SYMBOL_MISSING_BINARY = "exclamationmark.triangle.fill"
-private let SYMBOL_PARSE_ERROR = "xmark.octagon.fill"
 private let SYMBOL_DISABLED = "nosign"
 private let SYMBOL_HIDDEN = "eye.slash.fill"
+private let SYMBOL_MISSING_BINARY = "exclamationmark.triangle.fill"
+private let SYMBOL_PARSE_ERROR = "xmark.octagon.fill"
+private let SYMBOL_PROTECTED = "lock.fill"
+private let SYMBOL_UNLOCKED = "lock.open.fill"
 
 // Right-click menu on a row
 private let MENU_ENABLE = "Enable"
 private let MENU_DISABLE = "Disable"
+private let MENU_UNLOCK = "Unlock job"
+private let MENU_LOCK = "Lock again"
+
 // Shown instead of Enable / Disable (greyed, not clickable) when a job's status cannot be changed
 private let MENU_CANNOT_CHANGE = "Cannot change status:"
 private let MENU_REASON_NO_LABEL = "Entry has no \"Label\" key"
@@ -49,6 +54,7 @@ private let MENU_REASON_APPLE = "Apple system job"
 private let HELP_DISABLED = "Disabled in launchd: it will not load until enabled again (launchctl enable or System Settings → Login Items)"
 private let HELP_INFO = "Show details"
 private let HELP_PROTECTED = "Apple system job — protected"
+private let HELP_UNLOCKED = "You unlocked it until you quit:\nit can be changed and removed."
 private let HELP_HIDDEN = "This is a hidden file that is suspicious and may hide malware; further analysis is strongly recommended."
 private let SYMBOL_INFO = "info.circle"
 private let WARNING_TOOLTIP_SEPARATOR = "\n"  // between several problems in the row's ⚠ tooltip
@@ -89,10 +95,17 @@ private let PLURAL_SUFFIX = "s"
 private let SINGULAR_COUNT = 1
 private let NAME_LIST_SEPARATOR = "\n"
 private let BUTTON_CANCEL = "Cancel"
+
 // File-name list, shown in the alert's accessory view (its own block above the buttons).
 // NSAlert makes itself at least as wide as its accessory view, so the list sets the dialog's
 // width: each name on one line, up to this maximum; longer names are shortened in the middle.
 private let CONFIRM_LIST_MAX_WIDTH: CGFloat = 480
+
+// Unlock confirmation and its reminder in the Remove dialog
+private let BUTTON_UNLOCK = "Unlock"
+private let CONFIRM_UNLOCKED_NOTE = "Includes a job named like an Apple job that you unlocked."
+private let UNLOCK_CONFIRM_MESSAGE = "Its name implies Apple; inside, the used binary is signed by Apple but the binary is a script interpreter. What it really runs cannot be verified. Check with  ⓘ  first.\nIt will only stay unlocked until you quit."
+private let UNLOCK_CONFIRM_TITLE = "Unlock suspicious job?"
 
 // Remove confirmation (more than one item)
 private let MULTI_CONFIRM_THRESHOLD = 1   // a warning is shown when more than this many are ticked
@@ -100,7 +113,9 @@ private let MULTI_CONFIRM_MESSAGE = "Do you confirm unloading and deleting all s
 private let BUTTON_YES = "Yes"
 private let BUTTON_NO = "No"
 
-// Info popover
+// Info popover: While the details are being gathered, a spinner takes the place of the ⓘ icon,
+// but only if that takes longer; quicker loads open the bubble without any flash of a spinner.
+private let INFO_SPINNER_DELAY_SECONDS: TimeInterval = 0.150
 private let INFO_WIDTH: CGFloat = 460
 private let INFO_PADDING: CGFloat = 14
 private let INFO_SPACING: CGFloat = 8
@@ -118,6 +133,7 @@ private let ISSUES_WIDTH: CGFloat = 520
 private let ISSUES_PADDING: CGFloat = 16
 private let ISSUES_SPACING: CGFloat = 10
 private let ISSUE_LINE_SPACING: CGFloat = 2
+
 /// The list grows with its entries up to this height, then scrolls.
 private let ISSUES_LIST_MAX_HEIGHT: CGFloat = 320
 
@@ -248,6 +264,9 @@ struct ContentView: View {
             alert.addButton(withTitle: BUTTON_REMOVE)
             alert.addButton(withTitle: BUTTON_CANCEL)
         }
+        if targets.contains(where: \.isUnlocked) {
+            alert.informativeText += (alert.informativeText.isEmpty ? "" : "\n\n") + CONFIRM_UNLOCKED_NOTE
+        }
         alert.accessoryView = Self.nameList(list)
         if alert.runModal() == .alertFirstButtonReturn {
             store.remove(targets)
@@ -257,7 +276,7 @@ struct ContentView: View {
     /// The file names as a selectable label, one per line, in a small monospaced font.
     /// Sized by AppKit to its text; capped at CONFIRM_LIST_MAX_WIDTH, beyond which each line
     /// is shortened in the middle instead of wrapping.
-    private static func nameList(_ text: String) -> NSTextField {
+    fileprivate static func nameList(_ text: String) -> NSTextField {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingMiddle
         let font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
@@ -338,6 +357,8 @@ struct ItemRow: View {
             }
             if item.isProtected {
                 Image(systemName: SYMBOL_PROTECTED).foregroundColor(.secondary).help(HELP_PROTECTED)
+            } else if item.isUnlocked {
+                Image(systemName: SYMBOL_UNLOCKED).foregroundColor(.secondary).help(HELP_UNLOCKED)
             }
             // Same problems the ⓘ popover lists; hover shows them. A broken plist gets the red icon instead.
             let warnings = item.warnings
@@ -359,6 +380,9 @@ struct ItemRow: View {
             }
             .buttonStyle(BorderlessButtonStyle())
             .disabled(info.isLoading)
+            // The icon stays in place (so the row never shifts) but is hidden behind the spinner.
+            .opacity(info.showsSpinner ? 0 : 1)
+            .overlay(Group { if info.showsSpinner { ProgressView().controlSize(.small) } })
             .help(HELP_INFO)
             .accessibilityLabel(Text(HELP_INFO))
             .popover(isPresented: $info.isShown, arrowEdge: .trailing) {
@@ -385,6 +409,27 @@ struct ItemRow: View {
             Button(MENU_DISABLE) { store.setEnabled(item, false) }
                 .disabled(!idle || item.isDisabled)
         }
+        // Only for a protected job that runs an interpreter: unlock it (this session), or lock it again.
+        if item.canBeUnlocked {
+            Divider()
+            if item.isUnlocked {
+                Button(MENU_LOCK) { store.lock(item) }.disabled(store.isBusy)
+            } else {
+                Button(MENU_UNLOCK) { confirmAndUnlock() }.disabled(store.isBusy)
+            }
+        }
+    }
+
+    /// Asks before unlocking: this is the one way to make a protected job removable.
+    private func confirmAndUnlock() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = UNLOCK_CONFIRM_TITLE
+        alert.informativeText = UNLOCK_CONFIRM_MESSAGE
+        alert.addButton(withTitle: BUTTON_UNLOCK)
+        alert.addButton(withTitle: BUTTON_CANCEL)
+        alert.accessoryView = ContentView.nameList(item.fileName)   // the file name at the bottom, as in the Remove dialog
+        if alert.runModal() == .alertFirstButtonReturn { store.unlock(item) }
     }
 
     /// Why launchctl can never enable/disable this job (it needs a readable plist with a Label;
@@ -407,7 +452,7 @@ func stateColor(_ state: RuntimeState) -> Color {
     }
 }
 
-/// "● Running    ● Idle    ● Not loaded" as a single Text (one string, one line),
+/// "● Running    ● Idle    ● Not in use" as a single Text (one string, one line),
 /// with each dot drawn in exactly the row colour for that state.
 struct StateLegend: View {
     var body: some View {
@@ -436,15 +481,27 @@ final class InfoModel: ObservableObject {
     /// This row's details bubble is open (the popover is bound to it).
     @Published var isShown = false
 
+    /// The details are taking longer than INFO_SPINNER_DELAY_SECONDS: show the spinner.
+    @Published private(set) var showsSpinner = false
+
+    /// Tells loads apart, so a delayed spinner of an earlier load can never show up in a later one.
+    private var loadNumber = 0
+
     /// Always re-inspects (PID and state change), then calls `done` on the main thread.
     func load(_ item: LaunchItem, done: @escaping () -> Void) {
         guard !isLoading else { return }
         isLoading = true
+        loadNumber += 1
+        let thisLoad = loadNumber
+        DispatchQueue.main.asyncAfter(deadline: .now() + INFO_SPINNER_DELAY_SECONDS) { [weak self] in
+            if let self = self, self.isLoading, self.loadNumber == thisLoad { self.showsSpinner = true }
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let d = Inspector.details(for: item)
             DispatchQueue.main.async {
                 self.details = d
                 self.isLoading = false
+                self.showsSpinner = false   // the ⓘ is back as the bubble opens
                 done()
             }
         }

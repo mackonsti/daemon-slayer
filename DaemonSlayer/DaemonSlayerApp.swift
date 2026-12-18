@@ -4,7 +4,12 @@ import SwiftUI
 
 // MARK: - Constants
 
-private let WINDOW_TITLE = "Daemon Slayer"
+/// The app's name, as the user sees it: read from the app bundle (Xcode fills CFBundleName
+/// from the PRODUCT_NAME build setting), so a renamed product renames every title, prompt
+/// and menu text. Shared by all files.
+let APP_NAME = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? ProcessInfo.processInfo.processName
+
+private let WINDOW_TITLE = APP_NAME
 private let WINDOW_AUTOSAVE_NAME = "MainWindow"
 private let WINDOW_DEFAULT_WIDTH: CGFloat = 560
 private let WINDOW_DEFAULT_HEIGHT: CGFloat = 600
@@ -23,20 +28,24 @@ private let KEY_CODE_HOME: UInt16 = 115
 private let KEY_CODE_END: UInt16 = 119
 private let KEY_CODE_RETURN: UInt16 = 36
 private let KEY_CODE_KEYPAD_ENTER: UInt16 = 76
+
 /// Page Up/Down keep this much of the previous page visible, for orientation.
 private let PAGE_SCROLL_OVERLAP: CGFloat = 24
 
-private let MENU_ABOUT_FORMAT = "About %@"
-private let MENU_QUIT_FORMAT = "Quit %@"
-private let MENU_HIDE_FORMAT = "Hide %@"
-private let MENU_SERVICES = "Services"
-private let MENU_HIDE_OTHERS = "Hide Others"
-private let MENU_SHOW_ALL = "Show All"
-private let KEY_QUIT = "q"
 private let KEY_HIDE = "h"
-private let KEY_NONE = ""
-private let MENU_SHOW_LOGIN_ITEMS = "Show Login Items"
 private let KEY_LOGIN_ITEMS = "l"   // with Shift: ⇧⌘L
+private let KEY_NONE = ""
+private let KEY_QUIT = "q"
+private let MENU_ABOUT_FORMAT = "About %@"
+private let MENU_HELP = "Help"
+private let MENU_HELP_ITEM_FORMAT = "%@ Help"
+private let MENU_HIDE_FORMAT = "Hide %@"
+private let MENU_HIDE_OTHERS = "Hide Others"
+private let MENU_QUIT_FORMAT = "Quit %@"
+private let MENU_SERVICES = "Services"
+private let MENU_SHOW_ALL = "Show All"
+private let MENU_SHOW_LOGIN_ITEMS = "Show Login Items"
+
 /// macOS 11–12: System Preferences › Users & Groups (Login Items is a tab there).
 private let USERS_GROUPS_PANE_URL = "x-apple.systempreferences:com.apple.preferences.users"
 
@@ -103,8 +112,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    /// Every way of quitting (Close, Esc, Return, ⌘Q, the menu) ends up here: refused while a
-    /// removal runs, so it can never be cut off halfway.
+    /// The main window is the app: closing it quits, even while the Help window is still open.
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === window { NSApp.terminate(nil) }
+    }
+
+    /// Every way of quitting (Close, Esc, Return, ⌘Q, the menu) ends up here: refused
+    /// while a removal runs, so it can never be cut off halfway.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !store.isModifying else { NSSound.beep(); return .terminateCancel }
         return .terminateNow
@@ -117,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Keys handled for the main window, whatever control has keyboard focus:
+    ///  • Esc closes the Help window when that has the keyboard;
     ///  • Esc closes the ⓘ bubble if one is open; else it clears the search if it has text;
     ///    else it quits (refused during a removal);
     ///  • Return while typing a search is swallowed, so it never hits the default Close button;
@@ -130,6 +145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // the next Esc reaches the rules below.
             if let self = self, event.keyCode == KEY_CODE_ESCAPE, let info = self.store.openInfo, info.isShown {
                 info.isShown = false
+                return nil
+            }
+            // Escape closes the Help window.
+            if event.keyCode == KEY_CODE_ESCAPE, HelpWindow.shared.owns(event.window) {
+                HelpWindow.shared.close()
                 return nil
             }
             guard let self = self,
@@ -224,20 +244,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    @objc private func showHelp(_ sender: Any?) { HelpWindow.shared.show() }
+
     private func buildMenu() -> NSMenu {
         let main = NSMenu()
-        let name = ProcessInfo.processInfo.processName
+        let name = APP_NAME
 
         // The application menu (shown under the app's name), in Apple's standard order:
         // About · app command · Services · Hide/Hide Others/Show All · Quit.
-        // There are no other menus.
+        // The only other menu is Help (no File, Edit or Window menus).
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: String(format: MENU_ABOUT_FORMAT, name),
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
         let loginItems = appMenu.addItem(withTitle: MENU_SHOW_LOGIN_ITEMS,
-                                         action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
+                                            action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
         loginItems.keyEquivalentModifierMask = [.command, .shift]
         loginItems.target = self
         appMenu.addItem(.separator())
@@ -249,15 +271,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(withTitle: String(format: MENU_HIDE_FORMAT, name),
                         action: #selector(NSApplication.hide(_:)), keyEquivalent: KEY_HIDE)
         let others = appMenu.addItem(withTitle: MENU_HIDE_OTHERS,
-                                     action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: KEY_HIDE)
+                                        action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: KEY_HIDE)
         others.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: MENU_SHOW_ALL,
-                        action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: KEY_NONE)
+                           action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: String(format: MENU_QUIT_FORMAT, name),
-                        action: #selector(NSApplication.terminate(_:)), keyEquivalent: KEY_QUIT)
+                           action: #selector(NSApplication.terminate(_:)), keyEquivalent: KEY_QUIT)
         appItem.submenu = appMenu
         main.addItem(appItem)
+
+        // Help menu: one entry that opens our own Help window. (macOS keeps ⌘? for the Help menu itself.)
+        let helpItem = NSMenuItem()
+        let helpMenu = NSMenu(title: MENU_HELP)
+        let help = helpMenu.addItem(withTitle: String(format: MENU_HELP_ITEM_FORMAT, name),
+                                       action: #selector(showHelp(_:)), keyEquivalent: KEY_NONE)
+        help.target = self
+        helpItem.submenu = helpMenu
+        main.addItem(helpItem)
+        NSApp.helpMenu = helpMenu
         return main
     }
 }

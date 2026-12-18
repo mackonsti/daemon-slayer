@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daemon Slayer Help</title>
+<style>
+  :root { color-scheme: light dark; --bg:#ffffff; --panel:#f4f6f8; --fg:#20252b; --muted:#5f6872; --line:#d8dde3; --accent:#2563eb; --warn:#9a6700; --danger:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c1d1f; --panel:#282a2d; --fg:#edf0f3; --muted:#a6adb5; --line:#41454a; --accent:#7aa7ff; --warn:#f0bd4d; --danger:#ff938a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 34px 50px; background:var(--bg); color:var(--fg); font:15px/1.58 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif; max-width:900px; }
+  h1 { font-size:32px; letter-spacing:-.6px; line-height:1.15; margin:0 0 8px; }
+  h2 { font-size:23px; margin:34px 0 10px; padding-bottom:7px; border-bottom:1px solid var(--line); }
+  h3 { font-size:17px; margin:22px 0 6px; }
+  p { margin:8px 0 12px; }
+  .sub { color:var(--muted); font-size:16px; margin:0 0 20px; }
+  nav { background:var(--panel); border-radius:12px; padding:15px 18px; margin:22px 0 26px; }
+  nav strong { display:block; margin-bottom:7px; }
+  nav ol { margin:0; padding-left:26px; }
+  nav li { margin:3px 0; }
+  nav a { color:var(--accent); text-decoration:none; }
+  nav a:hover { text-decoration:underline; }
+  a { color:var(--accent); }
+  ul, ol { padding-left:24px; margin:7px 0 14px; }
+  li { margin:4px 0; }
+  code { font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--panel); border-radius:4px; padding:1px 4px; overflow-wrap:anywhere; }
+  kbd { font:0.92em -apple-system,sans-serif; background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:0 5px; }
+  .callout { background:var(--panel); border-left:4px solid var(--accent); padding:12px 15px; margin:14px 0; border-radius:5px; }
+  .warning { border-left-color:var(--warn); }
+  .danger { border-left-color:var(--danger); }
+  table { border-collapse:collapse; width:100%; margin:10px 0 16px; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--panel); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; }
+  .green { background:#34c759; } .yellow { background:#ffd60a; } .grey { background:#8e8e93; opacity:.6; }
+  .eye { width:1.5em; height:1.5em; vertical-align:-0.34em; }
+  .icons td:first-child, .icons th:first-child { white-space:nowrap; width:1%; }
+  footer { color:var(--muted); border-top:1px solid var(--line); margin-top:36px; padding-top:12px; font-size:13px; }
+  @media (max-width:600px) { body { padding:20px 17px 35px; } h1 { font-size:28px; } }
+</style>
+</head>
+<body>
+<!-- The red eye-slash icon (same as in the app) defined once and reused with <use href="#eye-slash"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="eye-slash" viewBox="-14 -14 540 540"><path fill="#ff3b30" stroke="#ff3b30" stroke-width="24" stroke-linejoin="round" d="m51.1 27.1-24 24 103.8 103.2L316 339.4l31.8 32.3 113.1 113.1 24-24-103.8-103.7c70.6-35 118-86.9 121-90.2L512 256l-9.9-10.9c-4.5-5-111.2-122.5-246.1-122.5-32.7 0-63.5 7.2-91.8 17.7zM256 155.9c35.9 0 69.9 10.1 100.1 24 10.8 18 16.7 38.3 16.7 59.4 0 30.3-11.7 58-30.8 78.7l-47.4-47.4c7-8.5 11.5-19.4 11.5-31.3 0-27.6-22.4-50.1-50.1-50.1-11.9 0-22.7 4.5-31.3 11.5l-33.9-33.9c20.8-6.3 42.5-10.9 65.2-10.9M100.6 171c-53.5 32.9-88.2 71.2-90.7 74L0 256l9.9 10.9c4.3 4.8 103.1 112.9 230.5 121.5 5.1.5 10.4 1 15.6 1s10.5-.5 15.6-1c13.8-.9 27.2-2.7 40.1-5.7L282.1 353c-8.5 2-17.1 3.1-26.1 3.1-64.4 0-116.8-52.4-116.8-116.8 0-8.9 1.2-17.5 3.1-26.1zm9.4 33.9c-2.7 11.3-4.2 22.7-4.2 34.4 0 29 8.1 55.7 22.4 78.7-38.2-21.9-67.4-47.6-82.4-62 12.5-12.1 34.9-32.1 64.2-51.1m292 0c29.3 19 51.6 39 64.1 51.1-15 14.5-44.6 40.7-82.9 62.6 14.3-23 22.9-50.2 22.9-79.3.1-11.7-1.4-23.2-4.1-34.4"/></symbol></svg>
+<header>
+  <h1>Daemon Slayer Help</h1>
+  <p class="sub">See what starts by itself on your Mac when you boot and switch off or remove what you don't want.</p>
+  <p>Many applications install small background helpers (<em>launch agents</em> and <em>launch daemons</em>) that macOS starts automatically. Uninstalled apps often leave theirs behind. Daemon Slayer lists them all in three sections, tells you which ones run, which are broken or suspicious and lets you disable, enable or remove them safely.</p>
+</header>
+
+<nav>
+  <strong>Help contents</strong>
+  <ol>
+    <li><a href="#sections">The three jobs sections</a></li>
+    <li><a href="#window">The window</a></li>
+    <li><a href="#reading">Reading the list</a></li>
+    <li><a href="#search">Search and keyboard keys</a></li>
+    <li><a href="#details">Details ⓘ</a></li>
+    <li><a href="#disable">Enable and Disable</a></li>
+    <li><a href="#remove">Removing</a></li>
+    <li><a href="#which">Which ones should go?</a></li>
+    <li><a href="#hidden">Hidden and fake Apple jobs</a></li>
+    <li><a href="#safety">Safety</a></li>
+    <li><a href="#restore">Getting an item back</a></li>
+    <li><a href="#troubleshooting">Troubleshooting</a></li>
+  </ol>
+</nav>
+
+<section id="sections">
+<h2>The three jobs sections</h2>
+<table>
+  <tr><th>Section</th><th>Folder</th><th>Runs</th><th>Password to change</th></tr>
+  <tr><td>User Agents</td><td><code>~/Library/LaunchAgents</code></td><td>when you log in, as you</td><td>no</td></tr>
+  <tr><td>System Agents</td><td><code>/Library/LaunchAgents</code></td><td>when any user logs in, as that user</td><td>yes</td></tr>
+  <tr><td>System Daemons</td><td><code>/Library/LaunchDaemons</code></td><td>at startup, as root, without anyone logged in</td><td>yes</td></tr>
+</table>
+<p>Each section has a box that ticks everything in it, a count and an arrow to collapse it. The list is scanned when the app starts and after every change. Coming back to the app re-scans it only if the last scan is more than two minutes old.</p>
+</section>
+
+<section id="window">
+<h2>The window</h2>
+<ul>
+  <li><strong>Search</strong> sits at the top; the three sections fill the middle.</li>
+  <li>The <strong>bottom bar</strong> shows how many items you have ticked (or "Scanning…", "Removing…" while it works), a small colour key for the dots (hover over it for the meaning) and the <strong>Remove</strong> and <strong>Close</strong> buttons. Remove is greyed until something is ticked and while the app is busy.</li>
+  <li>Almost everything has a <strong>tooltip</strong>: hover over a dot, an icon, a section's tick box or the ⓘ to read what it means.</li>
+  <li>The window has a minimum and maximum size, can't be zoomed or made full screen and reopens where you left it.</li>
+</ul>
+</section>
+
+<section id="reading">
+<h2>Reading the list</h2>
+<h3>The coloured dots</h3>
+<ul>
+  <li><span class="dot green"></span><strong>Running</strong>: it has a live process right now.</li>
+  <li><span class="dot yellow"></span><strong>Idle</strong>: loaded in macOS and waiting for its trigger (a schedule, a watched folder…).</li>
+  <li><span class="dot grey"></span><strong>Not in use</strong>: macOS has not loaded it. It may be disabled, stopped, added since you logged in, or unusable.</li>
+</ul>
+<h3>The icons after the name</h3>
+<table class="icons">
+  <tr><th>Icon</th><th>Meaning</th></tr>
+  <tr><td>🔒</td><td>An Apple system job whose program is really signed by Apple. It is protected: it can't be ticked, removed, enabled or disabled.</td></tr>
+  <tr><td>🔒 + ⚠️</td><td>An Apple-named job whose program is a script interpreter (see below). Still protected, but worth a closer look; it can be unlocked.</td></tr>
+  <tr><td>🔓</td><td>A job you unlocked. It can be ticked, removed, enabled and disabled until you quit the app.</td></tr>
+  <tr><td>⚠️ (orange)</td><td>Something is wrong: no <code>Label</code>, no program, a missing program (often left over from an uninstalled app), or a fake Apple job (see below). Hover to read why.</td></tr>
+  <tr><td>⛔ (red)</td><td>The file can't be read at all: damaged, not an ordinary file, or far too large for a plist.</td></tr>
+  <tr><td>🚫 (red)</td><td>Disabled in macOS (for example by this app or in System Settings → Login Items). It will not load until enabled again.</td></tr>
+  <tr><td><svg class="eye"><use href="#eye-slash"/></svg> (red)</td><td>A hidden .plist file (see below).</td></tr>
+</table>
+</section>
+
+<section id="search">
+<h2>Search and keyboard keys</h2>
+<p>The Search field filters all three sections at once, by file name or label (any letter case). A collapsed section that has matches opens by itself and a section's tick-all box then ticks only the matching rows.</p>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Closes an open ⓘ bubble; otherwise clears the search; otherwise quits. (Closes this Help window when it is in front.)</td></tr>
+  <tr><td><kbd>Return</kbd></td><td>Quits (the <em>Close</em> button). Does nothing while you are typing in Search.</td></tr>
+  <tr><td><kbd>Page Up</kbd> <kbd>Page Down</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Scroll the list without clicking into it first.</td></tr>
+  <tr><td><kbd>⇧⌘L</kbd></td><td>Show Login Items (application menu).</td></tr>
+  <tr><td><kbd>⌘?</kbd></td><td>Opens the Help menu; choose <em>Daemon Slayer Help</em> in it.</td></tr>
+</table>
+<p>Quitting is refused while a removal or an Enable/Disable is running, so nothing is ever cut off halfway.</p>
+</section>
+
+<section id="details">
+<h2>Details ⓘ</h2>
+<p>The ⓘ button at the end of a row opens a bubble with everything known about the job: the plist's owner, permissions, size and date; its state in macOS (PID, run count, last exit code); what triggers it; the program it runs and the application it belongs to; and the program's code signature (who signed it, Team ID and whether the signature is still valid). <strong>Reveal in Finder</strong> shows the plist file.</p>
+<p>Gathering the details can take a moment for big applications. While it does, the ⓘ is replaced by a small spinner until the bubble opens.</p>
+</section>
+
+<section id="disable">
+<h2>Enable and Disable</h2>
+<p>Right-click a job to switch it off without deleting anything. The plist stays where it is.</p>
+<ul>
+  <li><strong>Disable</strong> stops the job now and keeps it from starting again at login or restart.</li>
+  <li><strong>Enable</strong> reverses that and loads the job now, exactly as at login. A job that is meant to run all the time or at load starts at once; a job with a trigger (a schedule, a watched folder…) waits for it. It is also offered for a job that is simply "not in use".</li>
+</ul>
+<p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the app asks macOS whether the change really happened and tells you if it didn't. Jobs that can never be changed (no <code>Label</code>, unreadable plist, Apple job) show two greyed lines saying why.</p>
+<div class="callout">On macOS 13 and later, apps can also register their helpers as <em>Login Items</em>. Their switch in System Settings → Login Items can override what you set here. <strong>Daemon Slayer → Show Login Items</strong> opens that page (on macOS 11–12 it opens Users &amp; Groups).</div>
+</section>
+
+<section id="remove">
+<h2>Removing</h2>
+<ol>
+  <li>Tick the jobs you want gone (Protected jobs can't be ticked).</li>
+  <li>Press <strong>Remove</strong>. One item asks Remove/Cancel; several show a stronger Yes/No warning. Exactly the items listed are the ones removed.</li>
+  <li>Items from <code>/Library</code> ask once for your administrator password.</li>
+</ol>
+<p>Each job is unloaded and its plist is moved to the <strong>Trash</strong>. It is never deleted outright, so you can still change your mind. A job is unloaded only after its plist has left its folder, so a failed or cancelled removal leaves that job exactly as it was. If one item fails, the others still go ahead and a summary lists every problem with its path and reason.</p>
+<p>If the app is ever interrupted in the middle of removing an item from <code>/Library</code> (for example by a power cut), the file is not lost: the next time the app starts, it moves what was left over to the Trash and plays the Trash sound.</p>
+</section>
+
+<section id="which">
+<h2>Which ones should go?</h2>
+<p>The app can't know what you want, so here are some pointers.</p>
+<ul>
+  <li><strong>Good candidates:</strong> items with an orange ⚠️ saying the program is missing (the application was uninstalled and left its helper behind) and helpers of applications you no longer use.</li>
+  <li><strong>Think twice:</strong> anything from security software, backup tools, drivers, VPNs or printers: removing a helper can stop the application that depends on it from working properly. Use ⓘ to see which application a job belongs to and who signed it.</li>
+  <li><strong>Be suspicious of:</strong> hidden files, fake Apple jobs, items signed by nobody (or ad-hoc) that you don't recognise and programs that run from odd places such as <code>/tmp</code> or a Downloads folder.</li>
+  <li><strong>Not sure?</strong> Use <strong>Disable</strong> first and live with it for a few days. If nothing breaks, Remove it; if something does, <strong>Enable</strong> it again. Nothing is lost either way and a removed plist can come back from the Trash.</li>
+</ul>
+</section>
+
+<section id="hidden">
+<h2>Hidden and fake Apple jobs</h2>
+<div class="callout danger"><strong>Hidden files.</strong> A plist whose name starts with a dot (for example <code>.com.example.helper.plist</code>) is invisible in Finder, yet macOS still loads it. Malware uses that to hide. Daemon Slayer shows these with a red name and a red <svg class="eye"><use href="#eye-slash"/></svg> icon. They can be removed like any other entry and typing a dot in Search finds them.</div>
+<div class="callout warning"><strong>Fake Apple jobs.</strong> A name starting with <code>com.apple.</code> is not proof of anything. The app checks that the program really is signed by Apple. If it isn't, the job gets a ⚠️ instead of a 🔒 and can be removed.</div>
+<div class="callout warning"><strong>Apple-named jobs that run a script.</strong> Apple's own programs such as <code>sh</code>, <code>bash</code>, <code>zsh</code>, <code>python3</code>, <code>perl</code>, <code>ruby</code>, <code>osascript</code>, <code>env</code> or <code>open</code> are really signed by Apple, but they simply run whatever script or command they are given, and that part is not covered by the signature. A <code>com.apple.</code> job that uses one of them therefore shows 🔒 <em>and</em> ⚠️: it stays protected, but its real behaviour can't be verified. Open its ⓘ to see the arguments.<br>
+To remove or change such a job, <strong>right-click it → Unlock job</strong> and confirm. The job is then marked 🔓 and behaves like any other until you quit the app or choose <strong>Lock again</strong> from the same menu. Genuine Apple jobs that run an ordinary program have no "Unlock job" option at all.</div>
+</section>
+
+<section id="safety">
+<h2>Safety</h2>
+<ul>
+  <li>Only <code>.plist</code> files directly inside the three folders above are ever touched, and genuine Apple jobs never.</li>
+  <li>Everything you remove goes to the Trash first, and nothing is overwritten.</li>
+  <li>A failed or cancelled removal leaves the job exactly as it was; each item is checked afterwards.</li>
+  <li>Removing a job never touches the program it runs, only its launch plist.</li>
+  <li>The administrator password is asked only for items in <code>/Library</code>, through the standard macOS dialog. Unlocking a job doesn't need it.</li>
+</ul>
+</section>
+
+<section id="restore">
+<h2>Getting an item back</h2>
+<p>Open the Trash and drag the plist back into its folder. Plists that came from <code>/Library</code> arrive in the Trash owned by you, not by root, so put them back with these Terminal commands (use the real file name):</p>
+<p><code>sudo mv ~/.Trash/NAME.plist /Library/LaunchDaemons/</code><br><code>sudo chown root:wheel /Library/LaunchDaemons/NAME.plist</code></p>
+<p>The job loads again at the next login or restart or right away with <strong>Enable</strong> once the file is back in place.</p>
+</section>
+
+<section id="troubleshooting">
+<h2>Troubleshooting</h2>
+<table>
+  <tr><th>Issue faced</th><th>What to do</th></tr>
+  <tr><td>The list says "Populating list, please wait…"</td><td>The first scan is still running; it normally takes a fraction of a second.</td></tr>
+  <tr><td>"Not removed" or "Warning" after a removal</td><td>Read the reason in the summary. A warning means the file did go to the Trash but its job could not be stopped now; it stops at the next logout or restart.</td></tr>
+  <tr><td>Nothing happens after the password prompt</td><td>If you pressed Cancel, nothing was changed.</td></tr>
+  <tr><td>A job comes back after removal</td><td>Its application installs it again at launch. Uninstall or configure that application instead.</td></tr>
+  <tr><td>Can't quit</td><td>A removal or an Enable/Disable is still running; try again in a moment.</td></tr>
+  <tr><td>macOS blocks the first launch</td><td>Builds from GitHub are not notarized: open the app once through System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</td></tr>
+</table>
+</section>
+
+<footer>Daemon Slayer. Everything it removes goes to the Trash first.<br>Concept, specifications, design, coding (via Claude), reviewing, testing, auditing by MacKonsti.</footer>
+</body>
+</html>

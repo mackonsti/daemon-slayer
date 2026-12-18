@@ -15,13 +15,14 @@ private let SCRIPT_PATH_EXPORT    = "export PATH=/usr/bin:/bin:/usr/sbin:/sbin"
 private let SCRIPT_LINE_SEPARATOR = "\n"
 private let SCRIPT_ARG_SEPARATOR  = " "
 private let SCRIPT_QUIET_SUFFIX   = " >/dev/null 2>&1"
+
 /// Load only if launchd does not have it already: `print` fails → `bootstrap` runs.
 private let SCRIPT_LOAD_IF_NEEDED_FORMAT = "%@ || %@"   // print-cmd || bootstrap-cmd
 private let SCRIPT_EXIT = "exit 0"   // the app checks the outcome itself, with launchctl
 
 // Password dialog text
-private let ADMIN_PROMPT_ENABLE_FORMAT  = "Daemon Slayer needs your administrator password to enable the entry: %@."
-private let ADMIN_PROMPT_DISABLE_FORMAT = "Daemon Slayer needs your administrator password to disable the entry: %@."
+private let ADMIN_PROMPT_ENABLE_FORMAT  = "%@ needs your administrator password to enable the entry: %@."  // app name, label
+private let ADMIN_PROMPT_DISABLE_FORMAT = "%@ needs your administrator password to disable the entry: %@."  // app name, label
 
 // Messages shown to the user
 private let MSG_NO_LABEL                  = "No \"Label\" key: launchd cannot enable or disable this job."
@@ -67,7 +68,7 @@ enum JobControl {
             }
         case .systemDaemons:
             let r = Shell.runAsAdmin(daemonScript(target: target, plist: item.url.path, enabled: enabled),
-                                     prompt: String(format: enabled ? ADMIN_PROMPT_ENABLE_FORMAT : ADMIN_PROMPT_DISABLE_FORMAT, label))
+                        prompt: String(format: enabled ? ADMIN_PROMPT_ENABLE_FORMAT : ADMIN_PROMPT_DISABLE_FORMAT, APP_NAME, label))
             if Shell.wasCancelled(r) { return issue(MSG_ADMIN_CANCELLED) }
             if r.status != 0 { return issue(String(format: MSG_ADMIN_FAILED_FORMAT, r.output)) }
         }
