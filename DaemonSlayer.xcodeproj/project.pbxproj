@@ -5,6 +5,7 @@
 	};
 	objectVersion = 56;
 	objects = {
+
 /* Begin PBXBuildFile section */
 		B10000000000000000000001 /* DaemonSlayerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* DaemonSlayerApp.swift */; };
 		B10000000000000000000002 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* Models.swift */; };
@@ -19,7 +20,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		C10000000000000000000005 /* Daemon Slayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Daemon Slayer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000001 /* DaemonSlayerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonSlayerApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000002 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A10000000000000000000003 /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
@@ -29,6 +29,7 @@
 		A10000000000000000000007 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		A10000000000000000000008 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000009 /* JobControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobControl.swift; sourceTree = "<group>"; };
+		C10000000000000000000005 /* Daemon Slayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Daemon Slayer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000000000000000000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		D10000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D10000000000000000000003 /* DaemonSlayer.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = DaemonSlayer.icns; sourceTree = "<group>"; };
@@ -48,12 +49,26 @@
 		C10000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				D10000000000000000000001 /* Version.xcconfig */,
-				D10000000000000000000002 /* Info.plist */,
-				D10000000000000000000003 /* DaemonSlayer.icns */,
 				C10000000000000000000003 /* DaemonSlayer */,
+				D10000000000000000000005 /* Resources */,
 				C10000000000000000000004 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C10000000000000000000003 /* DaemonSlayer */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000008 /* ContentView.swift */,
+				A10000000000000000000001 /* DaemonSlayerApp.swift */,
+				A10000000000000000000005 /* Inspector.swift */,
+				A10000000000000000000009 /* JobControl.swift */,
+				A10000000000000000000002 /* Models.swift */,
+				A10000000000000000000006 /* Remover.swift */,
+				A10000000000000000000003 /* Scanner.swift */,
+				A10000000000000000000004 /* Shell.swift */,
+				A10000000000000000000007 /* Store.swift */,
+			);
+			path = DaemonSlayer;
 			sourceTree = "<group>";
 		};
 		C10000000000000000000004 /* Products */ = {
@@ -64,20 +79,14 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		C10000000000000000000003 /* DaemonSlayer */ = {
+		D10000000000000000000005 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000001 /* DaemonSlayerApp.swift */,
-				A10000000000000000000002 /* Models.swift */,
-				A10000000000000000000003 /* Scanner.swift */,
-				A10000000000000000000004 /* Shell.swift */,
-				A10000000000000000000005 /* Inspector.swift */,
-				A10000000000000000000006 /* Remover.swift */,
-				A10000000000000000000009 /* JobControl.swift */,
-				A10000000000000000000007 /* Store.swift */,
-				A10000000000000000000008 /* ContentView.swift */,
+				D10000000000000000000001 /* Version.xcconfig */,
+				D10000000000000000000002 /* Info.plist */,
+				D10000000000000000000003 /* DaemonSlayer.icns */,
 			);
-			path = DaemonSlayer;
+			path = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -187,8 +196,8 @@
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
@@ -212,16 +221,16 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_FILE = Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Daemon Slayer";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "$(COPYRIGHT)";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
-				MARKETING_VERSION = "$(MARKETING_VERSION)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MARKETING_VERSION = "$(MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = org.mackonsti.daemonslayer.app;
 				PRODUCT_NAME = "Daemon Slayer";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -240,16 +249,16 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_FILE = Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Daemon Slayer";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "$(COPYRIGHT)";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
-				MARKETING_VERSION = "$(MARKETING_VERSION)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				MARKETING_VERSION = "$(MARKETING_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = org.mackonsti.daemonslayer.app;
 				PRODUCT_NAME = "Daemon Slayer";
 				SWIFT_EMIT_LOC_STRINGS = NO;

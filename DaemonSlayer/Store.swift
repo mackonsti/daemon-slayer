@@ -13,19 +13,24 @@ private let REFRESH_MIN_INTERVAL_SECONDS: TimeInterval = 120
 
 final class Store: ObservableObject {
     @Published private(set) var items: [Category: [LaunchItem]] = [:]
+
     /// false until the first complete scan has finished; the list shows a placeholder until then.
     @Published private(set) var hasLoaded = false
     @Published var selected: Set<String> = []
     @Published private(set) var isBusy = false
     @Published private(set) var status = ""
+
     /// true while a removal or an enable/disable runs; quitting and closing are blocked meanwhile.
     @Published private(set) var isModifying = false
     @Published var issues: [RemovalIssue] = []
+
     /// The issues come from a Remove (false: from Enable/Disable).
     @Published private(set) var issuesFromRemoval = true
+
     /// A Remove where other selected items went through without any problem.
     @Published private(set) var othersSucceeded = false
     @Published var showIssues = false
+
     /// Search text; the list shows only jobs whose file name or label contains it (any case).
     /// Setting it also opens every collapsed section with matches, in the same update, so the
     /// list changes once per keystroke (two separate changes trip NSTableView's reentrancy warning).
@@ -36,11 +41,18 @@ final class Store: ObservableObject {
             if !collapsed.isDisjoint(with: open) { collapsed.subtract(open) }
         }
     }
+
     /// Sections the user has collapsed (Category ids).
     @Published var collapsed: Set<Int> = []
 
+    /// The ⓘ bubble that was opened last, so Esc (DaemonSlayerApp.swift) can close it before it
+    /// would quit the app. Deliberately not @Published and weak: opening a bubble must update
+    /// only its own row, never the whole list, and a row that is gone leaves nothing behind.
+    weak var openInfo: InfoModel?
+
     /// Serial: a scan and a removal never run at the same time, they queue up in order.
     private let queue = DispatchQueue(label: WORK_QUEUE_LABEL, qos: .userInitiated)
+
     /// Jobs queued or running on `queue`; the UI is "busy" while this is above zero.
     private var pendingJobs = 0
     private var lastScan: Date?

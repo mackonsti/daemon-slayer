@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Constants
 
-private let PLIST_EXTENSION = "plist"
+private let PLIST_SUFFIX = ".plist"  // same test as the scanner: a file named just ".plist" counts too
 private let PATH_SEPARATOR = "/"
 
 // Staging folder (root moves files here, then hands them back to the user)
@@ -95,7 +95,7 @@ enum Remover {
                     }
                 } catch {
                     issues.append(.init(path: item.url.path,
-                                        reason: String(format: MSG_TRASH_FAILED_FORMAT, error.localizedDescription), partial: false))
+                        reason: String(format: MSG_TRASH_FAILED_FORMAT, error.localizedDescription), partial: false))
                 }
             case .systemAgents, .systemDaemons:
                 adminItems.append(item)
@@ -113,13 +113,16 @@ enum Remover {
         guard url.deletingLastPathComponent().path == item.category.directory.standardizedFileURL.path else {
             return String(format: MSG_REFUSED_OUTSIDE_FOLDER, item.category.displayPath)
         }
-        guard url.pathExtension.lowercased() == PLIST_EXTENSION, !url.lastPathComponent.contains(PATH_SEPARATOR) else {
+        guard url.lastPathComponent.lowercased().hasSuffix(PLIST_SUFFIX), !url.lastPathComponent.contains(PATH_SEPARATOR) else {
             return MSG_REFUSED_NOT_PLIST
         }
         guard !item.isProtected else { return MSG_REFUSED_APPLE_JOB }
         var st = stat()
         guard lstat(url.path, &st) == 0 else { return MSG_FILE_GONE }
-        guard (st.st_mode & S_IFMT) == S_IFREG || (st.st_mode & S_IFMT) == S_IFLNK else {
+
+        // Ordinary files, links and named pipes (a pipe cannot be read, but it can be removed).
+        let kind = st.st_mode & S_IFMT
+        guard kind == S_IFREG || kind == S_IFLNK || kind == S_IFIFO else {
             return MSG_REFUSED_NOT_REGULAR
         }
         return nil
@@ -137,7 +140,7 @@ enum Remover {
         // bootout reports errors for jobs that simply weren't loaded; check what launchd actually has.
         if !Scanner.isLoaded(label: label, domain: domain) { return nil }
         return String(format: MSG_UNLOAD_FAILED_FORMAT,
-                      String(format: MSG_USER_UNLOAD_DETAIL_FORMAT, String(r.status), r.output))
+               String(format: MSG_USER_UNLOAD_DETAIL_FORMAT, String(r.status), r.output))
     }
 
     // MARK: - Root batch

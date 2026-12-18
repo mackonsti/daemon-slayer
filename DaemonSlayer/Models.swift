@@ -2,14 +2,14 @@ import Foundation
 
 // MARK: - Constants
 
-private let CATEGORY_TITLE_USER_AGENTS    = "User Agents"
-private let CATEGORY_TITLE_SYSTEM_AGENTS  = "System Agents"
+private let CATEGORY_TITLE_USER_AGENTS = "User Agents"
+private let CATEGORY_TITLE_SYSTEM_AGENTS = "System Agents"
 private let CATEGORY_TITLE_SYSTEM_DAEMONS = "System Daemons"
 
 private let USER_AGENTS_RELATIVE_PATH = "Library/LaunchAgents"
-private let SYSTEM_AGENTS_PATH        = "/Library/LaunchAgents"
-private let SYSTEM_DAEMONS_PATH       = "/Library/LaunchDaemons"
-private let USER_AGENTS_DISPLAY_PATH  = "~/Library/LaunchAgents"
+private let SYSTEM_AGENTS_PATH = "/Library/LaunchAgents"
+private let SYSTEM_DAEMONS_PATH = "/Library/LaunchDaemons"
+private let USER_AGENTS_DISPLAY_PATH = "~/Library/LaunchAgents"
 
 private let LAUNCH_DOMAIN_GUI_FORMAT = "gui/%@"
 /// Shared: also used by the remover for system-domain bootouts.
@@ -21,15 +21,26 @@ private let HIDDEN_FILE_PREFIX = "."
 private let ABSOLUTE_PATH_PREFIX = "/"
 
 private let STATE_TEXT_RUNNING_FORMAT = "Running (PID %@)"
-private let STATE_TEXT_LOADED         = "Loaded, not running"
-private let STATE_TEXT_NOT_LOADED     = "Not in use"
-private let STATE_TEXT_UNKNOWN        = "Unknown"
+private let STATE_TEXT_LOADED = "Loaded, not running"
+private let STATE_TEXT_NOT_LOADED = "Not in use"
+private let STATE_TEXT_UNKNOWN = "Unknown"
 
 // Problems shown both as the row's ⚠ tooltip and in the ⓘ popover
-private let WARN_PARSE_FORMAT   = "Plist could not be parsed: %@"
-private let WARN_NO_LABEL       = "No \"Label\" key: launchd cannot load this file (empty or neutralised stub plist)."
-private let WARN_NO_PROGRAM     = "No \"Program\" / \"ProgramArguments\" key found."
-private let WARN_MISSING_BINARY = "Executable not found — likely left over from an uninstalled application?"
+private let WARN_NO_LABEL = "No \"Label\" key: launchd cannot load this file\n(empty or neutralised stub plist)."
+private let WARN_NO_PROGRAM = "No \"Program\" / \"ProgramArguments\" key found."
+private let WARN_MISSING_BINARY = "Executable not found — likely left over\nfrom an uninstalled application?"
+private let WARN_APPLE_IMPOSTOR = "Claims to be an Apple job (\"com.apple.\"),\nbut its executable is not signed by Apple."
+
+// Problems found while reading the plist file (also shown in the ⓘ popover; used by Scanner.swift)
+let FILE_KIND_DEVICE = "device"
+let FILE_KIND_FOLDER = "folder"
+let FILE_KIND_OTHER = "special file"
+let FILE_KIND_PIPE = "named pipe"
+let FILE_KIND_SOCKET = "socket"
+let PARSE_ERROR_FORMAT = "Plist could not be parsed: %@"
+let PARSE_ERROR_NOT_DICTIONARY = "Root object is not a dictionary"
+let PARSE_ERROR_NOT_REGULAR_FORMAT = "Not an ordinary file (%@): it was not opened."
+let PARSE_ERROR_TOO_LARGE_FORMAT = "File is too large for a plist (%@ MB): it was not opened."
 
 /// The three locations the original script walks through.
 enum Category: Int, CaseIterable, Identifiable {
@@ -76,7 +87,7 @@ enum Category: Int, CaseIterable, Identifiable {
 
 enum RuntimeState: Equatable {
     case running(pid: Int)
-    case loaded            // known to launchd, not currently running
+    case loaded    // known to launchd, not currently running
     case notLoaded
     case unknown
 
@@ -95,7 +106,7 @@ struct LaunchItem: Identifiable {
     let url: URL
     let category: Category
     let label: String?
-    let program: String?          // resolved executable path, if any
+    let program: String?    // resolved executable path, if any
     let arguments: [String]
     let runAtLoad: Bool?
     let keepAlive: String?
@@ -111,8 +122,16 @@ struct LaunchItem: Identifiable {
     /// Name starts with a dot: hidden in Finder, yet still loaded by launchd.
     var isHidden: Bool { fileName.hasPrefix(HIDDEN_FILE_PREFIX) }
 
-    /// Apple's own jobs are never offered for removal.
-    var isProtected: Bool { (label ?? fileName).lowercased().hasPrefix(PROTECTED_LABEL_PREFIX) }
+    /// The Label (or file name) starts with "com.apple.*".
+    var claimsApple: Bool { (label ?? fileName).lowercased().hasPrefix(PROTECTED_LABEL_PREFIX) }
+
+    /// Set by the scanner: claims to be Apple's, but the executable is not signed by Apple.
+    /// Starts false, so an item stays protected unless the check has shown otherwise.
+    var isAppleImpostor = false
+
+    /// Apple's own jobs are never offered for removal. A name alone is not enough: malware likes
+    /// to call itself "com.apple.xxx", so the executable must really be signed by Apple.
+    var isProtected: Bool { claimsApple && !isAppleImpostor }
 
     /// A program is set but its file does not exist. Set by the scanner, in the background, so
     /// drawing a row never touches the disk (a dead network volume could otherwise freeze the UI).
@@ -125,12 +144,13 @@ struct LaunchItem: Identifiable {
     }
 
     /// Everything wrong with this job (no disk access).
-    ///  The single source for the row's ⚠ / ⛔ icon and the popover.
+    ///  The single source for the row's ⚠️ / ⛔ icon and the popover.
     var warnings: [String] {
-        if let e = parseError { return [String(format: WARN_PARSE_FORMAT, e)] }
+        if let e = parseError { return [e] }
         var w: [String] = []
         if label == nil { w.append(WARN_NO_LABEL) }
         if program == nil { w.append(WARN_NO_PROGRAM) } else if binaryMissing { w.append(WARN_MISSING_BINARY) }
+        if isAppleImpostor { w.append(WARN_APPLE_IMPOSTOR) }
         return w
     }
 }

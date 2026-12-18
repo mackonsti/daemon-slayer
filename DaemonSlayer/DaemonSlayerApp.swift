@@ -117,7 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Keys handled for the main window, whatever control has keyboard focus:
-    ///  • Esc clears the search if it has text, otherwise quits (refused during a removal);
+    ///  • Esc closes the ⓘ bubble if one is open; else it clears the search if it has text;
+    ///    else it quits (refused during a removal);
     ///  • Return while typing a search is swallowed, so it never hits the default Close button;
     ///  • Page Up / Page Down scroll the file list, no click into it needed; Home / End too,
     ///    except while typing in the search field, where they move the text cursor.
@@ -125,6 +126,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// so those keep their normal behaviour, e.g. Esc closes them first.
     private func installKeyHandler() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // An open ⓘ bubble takes the first Esc (whichever window has the keyboard);
+            // the next Esc reaches the rules below.
+            if let self = self, event.keyCode == KEY_CODE_ESCAPE, let info = self.store.openInfo, info.isShown {
+                info.isShown = false
+                return nil
+            }
             guard let self = self,
                   event.window === self.window,
                   self.window.attachedSheet == nil else { return event }

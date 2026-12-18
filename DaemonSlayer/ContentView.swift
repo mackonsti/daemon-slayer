@@ -46,7 +46,7 @@ private let MENU_CANNOT_CHANGE = "Cannot change status:"
 private let MENU_REASON_NO_LABEL = "Entry has no \"Label\" key"
 private let MENU_REASON_UNREADABLE = "Plist cannot be read"
 private let MENU_REASON_APPLE = "Apple system job"
-private let HELP_DISABLED = "Disabled in launchd: it will not load until enabled again (launchctl enable, or System Settings → Login Items)"
+private let HELP_DISABLED = "Disabled in launchd: it will not load until enabled again (launchctl enable or System Settings → Login Items)"
 private let HELP_INFO = "Show details"
 private let HELP_PROTECTED = "Apple system job — protected"
 private let HELP_HIDDEN = "This is a hidden file that is suspicious and may hide malware; further analysis is strongly recommended."
@@ -60,7 +60,7 @@ private let BOTTOM_BAR_PADDING: CGFloat = 12
 private let SELECTED_COUNT_FORMAT = "%@ selected"
 private let BOTTOM_BAR_SPACING: CGFloat = 8
 
-// Status area ("N selected", or spinner + "Scanning…" / "Removing…") has a fixed width,
+// Status area ("N selected" or spinner + "Scanning…" / "Removing…") has a fixed width,
 // so the legend after it never moves. Sized for the widest of those, with a 3-digit count.
 private let STATUS_WIDTH_SAMPLE_COUNT = 999
 private let STATUS_SPINNER_WIDTH: CGFloat = 16
@@ -78,7 +78,7 @@ private let LEGEND_ITEM_GAP = "    "  // between the three entries
 private let LEGEND_TEXT_RUNNING = "Running"
 private let LEGEND_TEXT_IDLE = "Idle"
 private let LEGEND_TEXT_NOT_LOADED = "Not in use"
-private let LEGEND_HELP = "• Running: has a live process.\n• Idle: loaded, waiting for its trigger.\n• Not in use: launchd has not loaded this job (disabled, stopped, added since login, or unusable)."
+private let LEGEND_HELP = "• Running: has a live process.\n• Idle: loaded, waiting for its trigger.\n• Not in use: launchd has not loaded this job (disabled, stopped, added since login or unusable)."
 
 // Remove confirmation (one item)
 private let CONFIRM_TITLE_FORMAT = "Remove %@ item%@?"
@@ -207,7 +207,7 @@ struct ContentView: View {
     }
 
     /// Widest possible status content, measured once in the callout font: either the
-    /// spinner + a busy text, or "999 selected" (shown without a spinner).
+    /// spinner + a busy text or "999 selected" (shown without a spinner).
     private static let statusAreaWidth: CGFloat = {
         let font = NSFont.preferredFont(forTextStyle: .callout)
         func width(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
@@ -313,7 +313,6 @@ struct ItemRow: View {
     let item: LaunchItem
     @ObservedObject var store: Store
     @StateObject private var info = InfoModel()
-    @State private var showInfo = false
 
     var body: some View {
         HStack(spacing: ROW_SPACING) {
@@ -355,14 +354,14 @@ struct ItemRow: View {
 
             // Details are gathered first and the popover opens once they are ready,
             // so it never resizes while it is on screen.
-            Button { info.load(item) { showInfo = true } } label: {
+            Button { info.load(item) { store.openInfo = info; info.isShown = true } } label: {
                 Image(systemName: SYMBOL_INFO)
             }
             .buttonStyle(BorderlessButtonStyle())
             .disabled(info.isLoading)
             .help(HELP_INFO)
             .accessibilityLabel(Text(HELP_INFO))
-            .popover(isPresented: $showInfo, arrowEdge: .trailing) {
+            .popover(isPresented: $info.isShown, arrowEdge: .trailing) {
                 InfoView(item: item, details: info.details)
             }
         }
@@ -380,7 +379,7 @@ struct ItemRow: View {
         } else {
             let idle = !store.isBusy   // nothing while other work runs
             Button(MENU_ENABLE) { store.setEnabled(item, true) }
-                // Disabled, or simply not in use right now: enabling loads it.
+                // Disabled or simply not in use right now: enabling loads it.
                 .disabled(!idle || !(item.isDisabled || item.state == .notLoaded))
             Divider()
             Button(MENU_DISABLE) { store.setEnabled(item, false) }
@@ -389,7 +388,7 @@ struct ItemRow: View {
     }
 
     /// Why launchctl can never enable/disable this job (it needs a readable plist with a Label;
-    /// Apple jobs are never changed), or nil if it can.
+    /// Apple jobs are never changed) or nil if it can.
     private var cannotChangeReason: String? {
         if item.parseError != nil { return MENU_REASON_UNREADABLE }
         if item.label == nil { return MENU_REASON_NO_LABEL }
@@ -433,6 +432,9 @@ struct StateLegend: View {
 final class InfoModel: ObservableObject {
     @Published private(set) var details = ItemDetails()
     @Published private(set) var isLoading = false
+
+    /// This row's details bubble is open (the popover is bound to it).
+    @Published var isShown = false
 
     /// Always re-inspects (PID and state change), then calls `done` on the main thread.
     func load(_ item: LaunchItem, done: @escaping () -> Void) {

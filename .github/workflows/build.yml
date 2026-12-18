@@ -65,13 +65,13 @@ jobs:
         codesign --verify --strict "$APP" && echo "Ad-hoc signature valid"
         echo "APP=$APP" >> "$GITHUB_ENV"
 
-    # Tag builds use the GitHub tag (v1.2.0 → 1.2.0); other builds use Version.xcconfig + commit
+    # Tag builds use the GitHub tag (v1.2.0 → 1.2.0); other builds use Resources/Version.xcconfig + commit
     - name: Set build version
       run: |
         if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
         else
-            BASE=$(sed -n 's/^MARKETING_VERSION *= *//p' Version.xcconfig | tr -d '[:space:]')
+            BASE=$(sed -n 's/^MARKETING_VERSION *= *//p' Resources/Version.xcconfig | tr -d '[:space:]')
             VERSION="${BASE}-dev-${GITHUB_SHA::7}"
         fi
         echo "VERSION=$VERSION" >> "$GITHUB_ENV"

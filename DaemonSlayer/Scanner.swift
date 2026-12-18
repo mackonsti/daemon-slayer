@@ -6,36 +6,46 @@ private let PLIST_FILE_SUFFIX = ".plist"
 private let ABSOLUTE_PATH_PREFIX = "/"
 
 // launchd plist keys
-private let PLIST_KEY_LABEL                 = "Label"
-private let PLIST_KEY_PROGRAM               = "Program"
-private let PLIST_KEY_PROGRAM_ARGUMENTS     = "ProgramArguments"
-private let PLIST_KEY_BUNDLE_PROGRAM        = "BundleProgram"
+private let PLIST_KEY_LABEL = "Label"
+private let PLIST_KEY_PROGRAM = "Program"
+private let PLIST_KEY_PROGRAM_ARGUMENTS = "ProgramArguments"
+private let PLIST_KEY_BUNDLE_PROGRAM = "BundleProgram"
 private let PLIST_KEY_ASSOCIATED_BUNDLE_IDS = "AssociatedBundleIdentifiers"
-private let PLIST_KEY_RUN_AT_LOAD           = "RunAtLoad"
-private let PLIST_KEY_KEEP_ALIVE            = "KeepAlive"
-private let PLIST_KEY_START_INTERVAL        = "StartInterval"
-private let PLIST_KEY_START_CALENDAR        = "StartCalendarInterval"
-private let PLIST_KEY_WATCH_PATHS           = "WatchPaths"
-private let PLIST_KEY_START_ON_MOUNT        = "StartOnMount"
-private let PLIST_KEY_MACH_SERVICES         = "MachServices"
+private let PLIST_KEY_RUN_AT_LOAD = "RunAtLoad"
+private let PLIST_KEY_KEEP_ALIVE = "KeepAlive"
+private let PLIST_KEY_START_INTERVAL = "StartInterval"
+private let PLIST_KEY_START_CALENDAR = "StartCalendarInterval"
+private let PLIST_KEY_WATCH_PATHS = "WatchPaths"
+private let PLIST_KEY_START_ON_MOUNT = "StartOnMount"
+private let PLIST_KEY_MACH_SERVICES = "MachServices"
 
 /// Where a bare ProgramArguments[0] (e.g. "open") is looked up.
 private let EXECUTABLE_SEARCH_DIRECTORIES = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin"]
 
+/// A plist is never opened unless it is an ordinary file of at most this size: opening a named pipe
+/// would wait forever, and a huge file or an endless one (a link to /dev/zero) would exhaust memory.
+private let PLIST_MAX_BYTES: Int64 = 10 * 1024 * 1024
+private let BYTES_PER_MEGABYTE: Int64 = 1024 * 1024
+
+/// Is the executable signed by Apple itself? (`anchor apple` cannot be satisfied by naming a certificate.)
+private let CODESIGN_APPLE_ARGS = ["--verify", "-R=anchor apple"]
+private let CODESIGN_APPLE_TIMEOUT_SECONDS: TimeInterval = 10
+
 private let PARSE_ERROR_DOMAIN = "DaemonSlayer"
 private let PARSE_ERROR_CODE_NOT_DICTIONARY = 1
-private let PARSE_ERROR_NOT_DICTIONARY = "Root object is not a dictionary"
 
 private let LAUNCHCTL_PRINT = "print"
 private let LAUNCHCTL_TIMEOUT_SECONDS: TimeInterval = 5
 private let LAUNCHCTL_SERVICE_PATH_FORMAT = "%@/%@"  // domain/label
 private let LAUNCHCTL_KEY_PID = "pid"
+
 /// `launchctl print-disabled <domain>` lists overrides as: "<label>" => disabled|enabled
 /// (macOS 11 writes true|false instead).
 private let LAUNCHCTL_PRINT_DISABLED = "print-disabled"
 private let DISABLED_LINE_SEPARATOR = " => "
 private let DISABLED_VALUES: Set<String> = ["disabled", "true"]
 private let LABEL_QUOTE: Character = "\""
+
 /// `launchctl print` writes top-level properties as "<TAB>key = value".
 private let LAUNCHCTL_LINE_PREFIX = "\t"
 private let LAUNCHCTL_LINE_SEPARATOR = " = "
@@ -47,9 +57,9 @@ private let DICT_PAIR_FORMAT = "%@=%@"
 private let LIST_SEPARATOR = ", "
 
 private let SCHEDULE_EVERY_SECONDS_FORMAT = "Every %@s"
-private let SCHEDULE_CALENDAR  = "Calendar schedule"
-private let SCHEDULE_WATCH     = "On path change"
-private let SCHEDULE_MOUNT     = "On volume mount"
+private let SCHEDULE_CALENDAR = "Calendar schedule"
+private let SCHEDULE_WATCH = "On path change"
+private let SCHEDULE_MOUNT = "On volume mount"
 private let SCHEDULE_ON_DEMAND = "On demand (Mach service)"
 
 /// Reads the plist folders and asks launchd about each job.
@@ -82,7 +92,19 @@ enum Scanner {
         // One call per scan lists every job switched off with `launchctl disable`
         // (also what System Settings › Login Items does on macOS 13+).
         let disabled = disabledLabels(domain: category.launchDomain)
+
+        // Names that claim to be Apple's: confirm the executable really is Apple-signed.
+        // Only those items are checked (usually none), concurrently, about 0.03 seconds each.
+        let claimed = items.indices.filter { items[$0].claimsApple }
+        var impostors = [Bool](repeating: false, count: items.count)
+        DispatchQueue.concurrentPerform(iterations: claimed.count) { n in
+            let i = claimed[n]
+            let fake = !isSignedByApple(items[i].program)
+            lock.lock(); impostors[i] = fake; lock.unlock()
+        }
+
         for i in items.indices {
+            items[i].isAppleImpostor = impostors[i]
             items[i].state = states[i]
             items[i].isDisabled = items[i].label.map(disabled.contains) ?? false
             items[i].binaryMissing = LaunchItem.isProgramMissing(items[i].program)
@@ -90,19 +112,53 @@ enum Scanner {
         return items
     }
 
+    /// Why this file must not be opened (not an ordinary file, or too large), or nil if it is fine.
+    /// Follows links, because reading a link reads its target.
+    private static func unreadableReason(_ url: URL) -> String? {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { return nil }   // missing target: the read reports it
+        let kind: String?
+        switch st.st_mode & S_IFMT {
+        case S_IFREG: kind = nil
+        case S_IFIFO: kind = FILE_KIND_PIPE
+        case S_IFCHR, S_IFBLK: kind = FILE_KIND_DEVICE
+        case S_IFSOCK: kind = FILE_KIND_SOCKET
+        case S_IFDIR: kind = FILE_KIND_FOLDER
+        default: kind = FILE_KIND_OTHER
+        }
+        if let kind = kind { return String(format: PARSE_ERROR_NOT_REGULAR_FORMAT, kind) }
+        if Int64(st.st_size) > PLIST_MAX_BYTES {
+            return String(format: PARSE_ERROR_TOO_LARGE_FORMAT, String(Int64(st.st_size) / BYTES_PER_MEGABYTE))
+        }
+        return nil
+    }
+
+    /// true if the program is verifiably signed by Apple. If the check itself cannot run
+    /// (launch failure, timeout) it answers true, so an Apple-named job stays protected.
+    static func isSignedByApple(_ program: String?) -> Bool {
+        guard let p = program, p.hasPrefix(ABSOLUTE_PATH_PREFIX), FileManager.default.fileExists(atPath: p) else { return false }
+        let r = Shell.run(TOOL_CODESIGN, CODESIGN_APPLE_ARGS + [p], timeout: CODESIGN_APPLE_TIMEOUT_SECONDS)
+        return r.status == 0 || r.status < 0
+    }
+
     static func parse(_ url: URL, _ category: Category) -> LaunchItem {
+        if let why = unreadableReason(url) {
+            return LaunchItem(url: url, category: category, label: nil, program: nil, arguments: [],
+                        runAtLoad: nil, keepAlive: nil, schedule: nil, associatedBundleIDs: [],
+                       parseError: why)
+        }
         let dict: [String: Any]
         do {
             let data = try Data(contentsOf: url)
             guard let d = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
                 throw NSError(domain: PARSE_ERROR_DOMAIN, code: PARSE_ERROR_CODE_NOT_DICTIONARY,
-                              userInfo: [NSLocalizedDescriptionKey: PARSE_ERROR_NOT_DICTIONARY])
+                            userInfo: [NSLocalizedDescriptionKey: PARSE_ERROR_NOT_DICTIONARY])
             }
             dict = d
         } catch {
             return LaunchItem(url: url, category: category, label: nil, program: nil, arguments: [],
-                              runAtLoad: nil, keepAlive: nil, schedule: nil, associatedBundleIDs: [],
-                              parseError: error.localizedDescription)
+                        runAtLoad: nil, keepAlive: nil, schedule: nil, associatedBundleIDs: [],
+                       parseError: String(format: PARSE_ERROR_FORMAT, error.localizedDescription))
         }
 
         let args = dict[PLIST_KEY_PROGRAM_ARGUMENTS] as? [String] ?? []
@@ -128,14 +184,14 @@ enum Scanner {
         }
 
         return LaunchItem(url: url, category: category,
-                          label: dict[PLIST_KEY_LABEL] as? String,
-                          program: program,
-                          arguments: args,
-                          runAtLoad: dict[PLIST_KEY_RUN_AT_LOAD] as? Bool,
-                          keepAlive: describe(dict[PLIST_KEY_KEEP_ALIVE]),
-                          schedule: scheduleText(dict),
-                          associatedBundleIDs: bundleIDs,
-                          parseError: nil)
+                        label: dict[PLIST_KEY_LABEL] as? String,
+                      program: program,
+                    arguments: args,
+                    runAtLoad: dict[PLIST_KEY_RUN_AT_LOAD] as? Bool,
+                    keepAlive: describe(dict[PLIST_KEY_KEEP_ALIVE]),
+                     schedule: scheduleText(dict),
+          associatedBundleIDs: bundleIDs,
+                   parseError: nil)
     }
 
     static func runtimeState(for item: LaunchItem) -> RuntimeState {
