@@ -28,7 +28,7 @@ final class HelpWindow: NSObject, WKNavigationDelegate {
 
     private var window: NSWindow?
 
-    /// Is this event's window the Help window? (Used by the Esc handler in DaemonSlayerApp.swift.)
+    /// Is this event's window the Help window? (Used by the Escape handler in DaemonSlayerApp.swift.)
     func owns(_ candidate: NSWindow?) -> Bool { candidate != nil && candidate === window }
 
     func show() {

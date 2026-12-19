@@ -20,9 +20,44 @@ private let SYSTEM_SOUNDS_SEARCH_ROOT = "/System/Library/Components/CoreAudio.co
 ///   "Morse"  "Ping"  "Pop"     "Purr"  "Sosumi"  "Submarine"  "Tink"
 private let STAGING_TRASHED_FALLBACK_SOUND_NAME = "Sosumi"
 
+/// Entries of the state filter menu beside the search field: the pre-defined state filters.
+/// The order here is the order in the menu. "All" must stay first (it is the default).
+private let FILTER_TITLE_ALL        = "All jobs"
+private let FILTER_TITLE_RUNNING    = "Running"
+private let FILTER_TITLE_LOADED     = "Loaded (idle)"
+private let FILTER_TITLE_NOT_LOADED = "Not in use"
+private let FILTER_TITLE_DISABLED   = "Disabled"
+
 /// Switching back to the app re-scans only if the last scan is at least this old.
 /// (Launch and every removal always re-scan)
 private let REFRESH_MIN_INTERVAL_SECONDS: TimeInterval = 120
+
+/// A pre-defined filter by job state, chosen from the menu beside the search field.
+/// Combined with the search text: a job must match both. Jobs of unknown state show
+/// only under .all (and .disabled, if they are disabled).
+enum StateFilter: CaseIterable {
+    case all, running, loaded, notLoaded, disabled
+
+    var title: String {
+        switch self {
+        case .all:       return FILTER_TITLE_ALL
+        case .running:   return FILTER_TITLE_RUNNING
+        case .loaded:    return FILTER_TITLE_LOADED
+        case .notLoaded: return FILTER_TITLE_NOT_LOADED
+        case .disabled:  return FILTER_TITLE_DISABLED
+        }
+    }
+
+    func matches(_ item: LaunchItem) -> Bool {
+        switch self {
+        case .all:       return true
+        case .running:   if case .running = item.state { return true } else { return false }
+        case .loaded:    return item.state == .loaded
+        case .notLoaded: return item.state == .notLoaded
+        case .disabled:  return item.isDisabled
+        }
+    }
+}
 
 final class Store: ObservableObject {
     @Published private(set) var items: [Category: [LaunchItem]] = [:]
@@ -50,18 +85,21 @@ final class Store: ObservableObject {
     /// Search text; the list shows only jobs whose file name or label contains it (any case).
     /// Setting it also opens every collapsed section with matches, in the same update, so the
     /// list changes once per keystroke (two separate changes trip NSTableView's reentrancy warning).
-    @Published var filter = "" {
-        didSet {
-            guard isFiltering else { return }
-            let open = Set(Category.allCases.filter { !visibleItems($0).isEmpty }.map(\.id))
-            if !collapsed.isDisjoint(with: open) { collapsed.subtract(open) }
-        }
+    @Published var filter = "" { didSet { openSectionsWithMatches() } }
+
+    /// State filter from the menu beside the search field; works together with the search text.
+    @Published var stateFilter = StateFilter.all { didSet { openSectionsWithMatches() } }
+
+    private func openSectionsWithMatches() {
+        guard isFiltering else { return }
+        let open = Set(Category.allCases.filter { !visibleItems($0).isEmpty }.map(\.id))
+        if !collapsed.isDisjoint(with: open) { collapsed.subtract(open) }
     }
 
     /// Sections the user has collapsed (Category ids).
     @Published var collapsed: Set<Int> = []
 
-    /// The ⓘ bubble that was opened last, so Esc (DaemonSlayerApp.swift) can close it before it
+    /// The ⓘ bubble that was opened last, so Escape (DaemonSlayerApp.swift) can close it before it
     /// would quit the app. Deliberately not @Published and weak: opening a bubble must update
     /// only its own row, never the whole list, and a row that is gone leaves nothing behind.
     weak var openInfo: InfoModel?
@@ -73,16 +111,17 @@ final class Store: ObservableObject {
     private var pendingJobs = 0
     private var lastScan: Date?
 
-    /// The rows shown for a section, after the search filter.
+    /// The rows shown for a section, after the search text and the state filter.
     func visibleItems(_ category: Category) -> [LaunchItem] {
-        let all = items[category] ?? []
+        var rows = items[category] ?? []
+        if stateFilter != .all { rows = rows.filter(stateFilter.matches) }
         let term = filter.trimmingCharacters(in: .whitespaces)
-        guard !term.isEmpty else { return all }
-        return all.filter { $0.fileName.localizedCaseInsensitiveContains(term)
-                            || ($0.label?.localizedCaseInsensitiveContains(term) ?? false) }
+        guard !term.isEmpty else { return rows }
+        return rows.filter { $0.fileName.localizedCaseInsensitiveContains(term)
+                             || ($0.label?.localizedCaseInsensitiveContains(term) ?? false) }
     }
 
-    var isFiltering: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty }
+    var isFiltering: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty || stateFilter != .all }
 
     var selectedItems: [LaunchItem] {
         Category.allCases.flatMap { items[$0] ?? [] }.filter { selected.contains($0.id) }

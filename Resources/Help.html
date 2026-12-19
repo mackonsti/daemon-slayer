@@ -80,7 +80,7 @@
 <section id="window">
 <h2>The window</h2>
 <ul>
-  <li><strong>Search</strong> sits at the top; the three sections fill the middle.</li>
+  <li><strong>Search</strong> and the <strong>state filter</strong> button sit at the top; the three sections fill the middle.</li>
   <li>The <strong>bottom bar</strong> shows how many items you have ticked (or "Scanning…", "Removing…" while it works), a small colour key for the dots (hover over it for the meaning) and the <strong>Remove</strong> and <strong>Close</strong> buttons. Remove is greyed until something is ticked and while the app is busy.</li>
   <li>Almost everything has a <strong>tooltip</strong>: hover over a dot, an icon, a section's tick box or the ⓘ to read what it means.</li>
   <li>The window has a minimum and maximum size, can't be zoomed or made full screen and reopens where you left it.</li>
@@ -93,7 +93,7 @@
 <ul>
   <li><span class="dot green"></span><strong>Running</strong>: it has a live process right now.</li>
   <li><span class="dot yellow"></span><strong>Idle</strong>: loaded in macOS and waiting for its trigger (a schedule, a watched folder…).</li>
-  <li><span class="dot grey"></span><strong>Not in use</strong>: macOS has not loaded it. It may be disabled, stopped, added since you logged in, or unusable.</li>
+  <li><span class="dot grey"></span><strong>Not in use</strong>: macOS has not loaded it. It may be disabled, stopped, added since you logged in or unusable.</li>
 </ul>
 <h3>The icons after the name</h3>
 <table class="icons">
@@ -101,8 +101,8 @@
   <tr><td>🔒</td><td>An Apple system job whose program is really signed by Apple. It is protected: it can't be ticked, removed, enabled or disabled.</td></tr>
   <tr><td>🔒 + ⚠️</td><td>An Apple-named job whose program is a script interpreter (see below). Still protected, but worth a closer look; it can be unlocked.</td></tr>
   <tr><td>🔓</td><td>A job you unlocked. It can be ticked, removed, enabled and disabled until you quit the app.</td></tr>
-  <tr><td>⚠️ (orange)</td><td>Something is wrong: no <code>Label</code>, no program, a missing program (often left over from an uninstalled app), or a fake Apple job (see below). Hover to read why.</td></tr>
-  <tr><td>⛔ (red)</td><td>The file can't be read at all: damaged, not an ordinary file, or far too large for a plist.</td></tr>
+  <tr><td>⚠️ (orange)</td><td>Something is wrong: no <code>Label</code>, no program, a missing program (often left over from an uninstalled app) or a fake Apple job (see below). Hover to read why.</td></tr>
+  <tr><td>⛔ (red)</td><td>The file can't be read at all: damaged, not an ordinary file or far too large for a plist.</td></tr>
   <tr><td>🚫 (red)</td><td>Disabled in macOS (for example by this app or in System Settings → Login Items). It will not load until enabled again.</td></tr>
   <tr><td><svg class="eye"><use href="#eye-slash"/></svg> (red)</td><td>A hidden .plist file (see below).</td></tr>
 </table>
@@ -110,12 +110,13 @@
 
 <section id="search">
 <h2>Search and keyboard keys</h2>
-<p>The Search field filters all three sections at once, by file name or label (any letter case). A collapsed section that has matches opens by itself and a section's tick-all box then ticks only the matching rows.</p>
+<p>The Search field filters all three sections at once, by file name or label (any letter case). A collapsed section that has matches opens by itself and a section's tick-all box then ticks only the matching rows. The cursor is in the Search field when the app starts, so you can just type.</p>
+<p>The button to the left of the field (a filter icon and the current choice) shows only the jobs in one state: <strong>All jobs</strong>, <strong>Running</strong>, <strong>Loaded (idle)</strong>, <strong>Not in use</strong> or <strong>Disabled</strong>. A checkmark marks the active choice and the icon turns solid while a filter is on. It works together with the search text: a job must match both. Jobs you ticked stay ticked when a filter hides them and <strong>Remove</strong> still removes every ticked job. Its confirmation lists them all.</p>
 <table>
   <tr><th>Key</th><th>Does</th></tr>
-  <tr><td><kbd>Esc</kbd></td><td>Closes an open ⓘ bubble; otherwise clears the search; otherwise quits. (Closes this Help window when it is in front.)</td></tr>
+  <tr><td><kbd>Escape</kbd></td><td>Closes an open ⓘ bubble; otherwise clears the search; otherwise resets the state filter; otherwise quits (closes this Help window when it is in front).</td></tr>
   <tr><td><kbd>Return</kbd></td><td>Quits (the <em>Close</em> button). Does nothing while you are typing in Search.</td></tr>
-  <tr><td><kbd>Page Up</kbd> <kbd>Page Down</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Scroll the list without clicking into it first.</td></tr>
+  <tr><td><kbd>Page Up</kbd> <kbd>Page Down</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Scroll the list without clicking into it first (Home and End move the cursor instead while Search has text).</td></tr>
   <tr><td><kbd>⇧⌘L</kbd></td><td>Show Login Items (application menu).</td></tr>
   <tr><td><kbd>⌘?</kbd></td><td>Opens the Help menu; choose <em>Daemon Slayer Help</em> in it.</td></tr>
 </table>
@@ -200,6 +201,6 @@ To remove or change such a job, <strong>right-click it → Unlock job</strong> a
 </table>
 </section>
 
-<footer>Daemon Slayer. Everything it removes goes to the Trash first.<br>Concept, specifications, design, coding (via Claude), reviewing, testing, auditing by MacKonsti.</footer>
+<footer>Daemon Slayer. Everything it removes goes to the Trash first.<br>Concept, specifications, design, coding (via Claude), reviewing, testing by MacKonsti.</footer>
 </body>
 </html>

@@ -8,10 +8,15 @@ private let TEXT_NO_ITEMS = "No items"
 private let TEXT_NO_MATCHES = "No matches"
 
 // Search field (full width, under the title bar)
+private let EMPTY_SECTION_INDENT: CGFloat = 26
+private let FILTER_MENU_MIN_WIDTH: CGFloat = 130   // the state filter button beside the search field
+private let FILTER_MENU_SPACING: CGFloat = 8
+private let HELP_FILTER = "Show only jobs in a specific state"
+private let SEARCH_BOTTOM_PADDING: CGFloat = 4
 private let SEARCH_PLACEHOLDER = "Search"
 private let SEARCH_TOP_PADDING: CGFloat = 10
-private let SEARCH_BOTTOM_PADDING: CGFloat = 4
-private let EMPTY_SECTION_INDENT: CGFloat = 26
+private let SYMBOL_FILTER = "line.horizontal.3.decrease.circle"
+private let SYMBOL_FILTER_ACTIVE = "line.horizontal.3.decrease.circle.fill"
 
 // Section header
 private let HEADER_SPACING: CGFloat = 6
@@ -144,7 +149,10 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SearchField(text: $store.filter)
+            HStack(spacing: FILTER_MENU_SPACING) {
+                FilterMenu(filter: $store.stateFilter)
+                SearchField(text: $store.filter)
+            }
                 .padding(.horizontal, BOTTOM_BAR_PADDING)
                 .padding(.top, SEARCH_TOP_PADDING)
                 .padding(.bottom, SEARCH_BOTTOM_PADDING)
@@ -174,9 +182,9 @@ struct ContentView: View {
             // (we draw our own, always-visible chevron instead).
             .listStyle(InsetListStyle())
             // A new search shows a freshly built list (scrolled to the top) instead of SwiftUI
-            // animating rows in and out: bringing many rows back at once (deleting letters, Esc)
+            // animating rows in and out: bringing many rows back at once (deleting letters, Escape)
             // otherwise trips NSTableView's "reentrant operation" warning.
-            .id(store.filter)
+            .id("\(store.filter)|\(store.stateFilter)")
 
             Divider()
 
@@ -200,7 +208,7 @@ struct ContentView: View {
                 }
                 .disabled(store.selected.isEmpty || store.isBusy)
                 .fixedSize()
-                // Default button (Return). Esc also quits; that is handled in DaemonSlayerApp.swift
+                // Default button (Return). Escape also quits; that is handled in DaemonSlayerApp.swift
                 // because a SwiftUI button can carry only one keyboard shortcut.
                 Button { NSApp.terminate(nil) } label: {
                     Text(BUTTON_CLOSE).frame(width: Self.buttonLabelWidth)
@@ -257,7 +265,7 @@ struct ContentView: View {
         if targets.count > MULTI_CONFIRM_THRESHOLD {
             alert.messageText = MULTI_CONFIRM_MESSAGE
             alert.addButton(withTitle: BUTTON_YES)   // first button = default (Return)
-            alert.addButton(withTitle: BUTTON_NO)    // second button = Esc
+            alert.addButton(withTitle: BUTTON_NO)    // second button = Escape
         } else {
             alert.messageText = String(format: CONFIRM_TITLE_FORMAT, String(names.count), plural(names.count))
             alert.informativeText = CONFIRM_MESSAGE
@@ -589,6 +597,28 @@ struct IssuesView: View {
         }
         .padding(ISSUES_PADDING)
         .frame(width: ISSUES_WIDTH)
+    }
+}
+
+/// The state filter: a visible button (icon + current choice) in front of the search field.
+/// Its menu lists the StateFilter choices with a checkmark on the active one.
+struct FilterMenu: View {
+    @Binding var filter: StateFilter
+
+    var body: some View {
+        Menu {
+            Picker("", selection: $filter) {
+                ForEach(StateFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(InlinePickerStyle())
+            .labelsHidden()
+        } label: {
+            Label(filter.title, systemImage: filter == .all ? SYMBOL_FILTER : SYMBOL_FILTER_ACTIVE)
+        }
+        .menuStyle(BorderlessButtonMenuStyle())
+        .frame(minWidth: FILTER_MENU_MIN_WIDTH)
+        .fixedSize()
+        .help(HELP_FILTER)
     }
 }
 

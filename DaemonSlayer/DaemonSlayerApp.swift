@@ -98,6 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.setFrameAutosaveName(WINDOW_AUTOSAVE_NAME)   // from now on, saved on every move/resize
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // Typing starts in the search box. Deferred: SwiftUI has not built the field yet at this point.
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let field = Self.firstSearchField(in: self.window.contentView) else { return }
+            self.window.makeFirstResponder(field)
+        }
 
         installKeyHandler()
         store.refresh()
@@ -110,6 +115,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    /// The search field inside the hosted SwiftUI view (found by walking the view tree).
+    private static func firstSearchField(in view: NSView?) -> NSSearchField? {
+        guard let view = view else { return nil }
+        if let field = view as? NSSearchField { return field }
+        for sub in view.subviews { if let found = firstSearchField(in: sub) { return found } }
+        return nil
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     /// The main window is the app: closing it quits, even while the Help window is still open.
@@ -117,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if notification.object as? NSWindow === window { NSApp.terminate(nil) }
     }
 
-    /// Every way of quitting (Close, Esc, Return, ⌘Q, the menu) ends up here: refused
+    /// Every way of quitting (Close, Escape, Return, ⌘Q, the menu) ends up here: refused
     /// while a removal runs, so it can never be cut off halfway.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !store.isModifying else { NSSound.beep(); return .terminateCancel }
@@ -131,18 +144,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Keys handled for the main window, whatever control has keyboard focus:
-    ///  • Esc closes the Help window when that has the keyboard;
-    ///  • Esc closes the ⓘ bubble if one is open; else it clears the search if it has text;
-    ///    else it quits (refused during a removal);
+    ///  • Escape closes the Help window when that has the keyboard;
+    ///  • Escape closes the ⓘ bubble if one is open; else it clears the search if it has text;
+    ///    else it resets the state filter; else it quits (refused during a removal);
     ///  • Return while typing a search is swallowed, so it never hits the default Close button;
     ///  • Page Up / Page Down scroll the file list, no click into it needed; Home / End too,
-    ///    except while typing in the search field, where they move the text cursor.
+    ///    except while the search field has text, where they move the text cursor (the search
+    ///    field has the keyboard focus from the start, so an empty one must not take these keys).
     /// Left alone while a sheet is open on the window and in other windows (popovers, alerts),
-    /// so those keep their normal behaviour, e.g. Esc closes them first.
+    /// so those keep their normal behaviour, e.g. Escape closes them first.
     private func installKeyHandler() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            // An open ⓘ bubble takes the first Esc (whichever window has the keyboard);
-            // the next Esc reaches the rules below.
+            // An open ⓘ bubble takes the first Escape (whichever window has the keyboard);
+            // the next Escape reaches the rules below.
             if let self = self, event.keyCode == KEY_CODE_ESCAPE, let info = self.store.openInfo, info.isShown {
                 info.isShown = false
                 return nil
@@ -162,11 +176,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let typing = self.window.firstResponder is NSText
             switch event.keyCode {
             case KEY_CODE_ESCAPE:
-                if !self.store.filter.isEmpty { self.store.filter = "" } else { NSApp.terminate(nil) }
+                // Escape clears the search text first, then the state filter, then quits.
+                if !self.store.filter.isEmpty { self.store.filter = "" }
+                else if self.store.stateFilter != .all { self.store.stateFilter = .all }
+                else { NSApp.terminate(nil) }
                 return nil
             case KEY_CODE_RETURN, KEY_CODE_KEYPAD_ENTER:
                 return typing && !self.store.filter.isEmpty ? nil : event
-            case KEY_CODE_HOME where typing, KEY_CODE_END where typing:   // "where" binds per pattern
+            case KEY_CODE_HOME where typing && !self.store.filter.isEmpty,
+                 KEY_CODE_END where typing && !self.store.filter.isEmpty:   // "where" binds per pattern
                 return event
             case KEY_CODE_PAGE_UP, KEY_CODE_PAGE_DOWN, KEY_CODE_HOME, KEY_CODE_END:
                 return self.scrollList(for: event.keyCode) ? nil : event
