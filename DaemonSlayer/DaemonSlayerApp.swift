@@ -61,13 +61,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.mainMenu = buildMenu()
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: WINDOW_DEFAULT_WIDTH, height: WINDOW_DEFAULT_HEIGHT),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
+                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
         window.title = WINDOW_TITLE
         window.delegate = self
-        // No maximise / zoom and no full screen.
+
+        // No maximise / zoom and no full screen: the green button is disabled and hidden,
+        // and the window can still be resized by dragging its edges.
         window.collectionBehavior = [.fullScreenNone]
         window.standardWindowButton(.zoomButton)?.isEnabled = false
+        window.standardWindowButton(.zoomButton)?.isHidden = true
 
         let hosting = NSHostingView(rootView: ContentView(store: store))
         if #available(macOS 13.0, *) {
@@ -110,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // threshold in Store.swift. Deferred to the next run-loop turn so it never lands
         // inside a table-view update.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                               object: nil, queue: .main) { [weak self] _ in
+                                                object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.async { self?.store.refreshIfStale() }
         }
     }
