@@ -33,6 +33,11 @@ private let CHEVRON_EXPANDED_DEGREES: Double = 90
 private let CHEVRON_COLLAPSED_DEGREES: Double = 0
 private let CHEVRON_FRAME_SIZE: CGFloat = 14
 
+// "Login Applications" section (the Open at Login list of System Settings)
+private let LOGIN_SECTION_TITLE = "Login Applications"
+private let LOGIN_SECTION_SUBTITLE = "Open at Login"
+private let TEXT_LOGIN_LOADING = "Reading the list of login applications…"
+
 // Rows
 private let ROW_SPACING: CGFloat = 8
 private let ROW_VERTICAL_PADDING: CGFloat = 1
@@ -96,6 +101,8 @@ private let LEGEND_HELP = "• Running: has a live process.\n• Idle: loaded, w
 // Remove confirmation (one item)
 private let CONFIRM_TITLE_FORMAT = "Remove %@ item%@?"
 private let CONFIRM_MESSAGE = "Each job will be unloaded and its plist moved to the Trash; items in /Library need your administrator password."
+private let CONFIRM_LOGIN_MESSAGE = "Login applications are only removed from the \"Open at Login\" list but they remain installed; add them again in System Settings → General if needed."
+private let CONFIRM_LOGIN_NAME_FORMAT = "%@ (login item)"
 private let CONFIRM_MAX_LISTED_NAMES = 12
 private let CONFIRM_MORE_FORMAT = "\n… and %@ more"
 private let PLURAL_SUFFIX = "s"
@@ -117,6 +124,7 @@ private let UNLOCK_CONFIRM_TITLE = "Unlock suspicious job?"
 // Remove confirmation (more than one item)
 private let MULTI_CONFIRM_THRESHOLD = 1   // a warning is shown when more than this many are ticked
 private let MULTI_CONFIRM_MESSAGE = "Do you confirm unloading and deleting all selected entries?"
+private let MULTI_CONFIRM_LOGINS_ONLY_MESSAGE = "Do you confirm removing these login entries from the list?"
 private let BUTTON_YES = "Yes"
 private let BUTTON_NO = "No"
 
@@ -158,6 +166,7 @@ struct ContentView: View {
                     .buttonStyle(BorderlessButtonStyle())
                     .disabled(store.isBusy)
                     .help(HELP_REFRESH)
+                    .accessibilityLabel(Text(HELP_REFRESH))
             }
                 .padding(.horizontal, BOTTOM_BAR_PADDING)
                 .padding(.top, SEARCH_TOP_PADDING)
@@ -166,9 +175,16 @@ struct ContentView: View {
                 if !store.hasLoaded {
                     Text(TEXT_POPULATING).foregroundColor(.secondary)
                 } else {
+                    if store.showsLoginSection {
+                        LoginSection(store: store, isCollapsed: collapsedBinding(Store.loginSectionID))
+                    }
                     ForEach(Category.allCases) { category in
-                        Section(header: SectionHeader(store: store, category: category,
-                                                isCollapsed: collapsedBinding(category))) {
+                        Section(header: SectionHeader(
+                                    title: category.title, subtitle: category.displayPath,
+                                    count: store.visibleItems(category).count, isBusy: store.isBusy,
+                                    allSelected: Binding(get: { store.allSelected(category) },
+                                                         set: { store.setAll(category, $0) }),
+                                    isCollapsed: collapsedBinding(category.id))) {
                             if !store.collapsed.contains(category.id) {
                                 let rows = store.visibleItems(category)
                                 if rows.isEmpty {
@@ -190,7 +206,7 @@ struct ContentView: View {
             // A new search shows a freshly built list (scrolled to the top) instead of SwiftUI
             // animating rows in and out: bringing many rows back at once (deleting letters, Escape)
             // otherwise trips NSTableView's "reentrant operation" warning.
-            .id("\(store.filter)|\(store.stateFilter)")
+            .id("\(store.filter)|\(store.stateFilter)|\(store.listGeneration)")
 
             Divider()
 
@@ -236,8 +252,8 @@ struct ContentView: View {
         }
     }
 
-    /// Widest possible status content, measured once in the callout font: either the
-    /// spinner + a busy text or "999 selected" (shown without a spinner).
+    /// Widest possible status content, measured once in the callout font:
+    /// either the spinner + a busy text or "999 selected" (shown without a spinner).
     private static let statusAreaWidth: CGFloat = {
         let font = NSFont.preferredFont(forTextStyle: .callout)
         func width(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width }
@@ -255,11 +271,13 @@ struct ContentView: View {
     }()
 
     /// Modal confirmation before removing. One item: names it. More than one: the stronger
-    /// multi-removal warning with Yes / No. Nothing happens unless confirmed, and exactly the
-    /// items listed in the dialog are the ones removed (captured before it opens).
+    /// multi-removal warning with Yes / No. Nothing happens unless confirmed, and exactly
+    /// the items listed in the dialog are the ones removed (captured before it opens).
     private func confirmAndRemove() {
         let targets = store.selectedItems
+        let logins = store.selectedLoginItems
         let names = targets.map(\.fileName)
+            + logins.map { String(format: CONFIRM_LOGIN_NAME_FORMAT, $0.fileName) }
         guard !names.isEmpty else { return }
         var list = names.prefix(CONFIRM_MAX_LISTED_NAMES).joined(separator: NAME_LIST_SEPARATOR)
         if names.count > CONFIRM_MAX_LISTED_NAMES {
@@ -268,22 +286,25 @@ struct ContentView: View {
 
         let alert = NSAlert()
         alert.alertStyle = .warning
-        if targets.count > MULTI_CONFIRM_THRESHOLD {
-            alert.messageText = MULTI_CONFIRM_MESSAGE
+        if names.count > MULTI_CONFIRM_THRESHOLD {
+            alert.messageText = targets.isEmpty ? MULTI_CONFIRM_LOGINS_ONLY_MESSAGE : MULTI_CONFIRM_MESSAGE
             alert.addButton(withTitle: BUTTON_YES)   // first button = default (Return)
             alert.addButton(withTitle: BUTTON_NO)    // second button = Escape
         } else {
             alert.messageText = String(format: CONFIRM_TITLE_FORMAT, String(names.count), plural(names.count))
-            alert.informativeText = CONFIRM_MESSAGE
+            alert.informativeText = targets.isEmpty ? "" : CONFIRM_MESSAGE
             alert.addButton(withTitle: BUTTON_REMOVE)
             alert.addButton(withTitle: BUTTON_CANCEL)
+        }
+        if !logins.isEmpty {
+            alert.informativeText += (alert.informativeText.isEmpty ? "" : "\n\n") + CONFIRM_LOGIN_MESSAGE
         }
         if targets.contains(where: \.isUnlocked) {
             alert.informativeText += (alert.informativeText.isEmpty ? "" : "\n\n") + CONFIRM_UNLOCKED_NOTE
         }
         alert.accessoryView = Self.nameList(list)
         if alert.runModal() == .alertFirstButtonReturn {
-            store.remove(targets)
+            store.remove(targets, loginItems: logins)
         }
     }
 
@@ -302,29 +323,30 @@ struct ContentView: View {
         return label
     }
 
-    private func collapsedBinding(_ category: Category) -> Binding<Bool> {
-        Binding(get: { store.collapsed.contains(category.id) },
-                set: { if $0 { store.collapsed.insert(category.id) } else { store.collapsed.remove(category.id) } })
+    private func collapsedBinding(_ sectionID: Int) -> Binding<Bool> {
+        Binding(get: { store.collapsed.contains(sectionID) },
+                set: { if $0 { store.collapsed.insert(sectionID) } else { store.collapsed.remove(sectionID) } })
     }
 }
 
 struct SectionHeader: View {
-    @ObservedObject var store: Store
-    let category: Category
+    let title: String
+    let subtitle: String
+    let count: Int
+    let isBusy: Bool
+    @Binding var allSelected: Bool
     @Binding var isCollapsed: Bool
 
     var body: some View {
-        let count = store.visibleItems(category).count
         HStack(spacing: HEADER_SPACING) {
-            Toggle("", isOn: Binding(get: { store.allSelected(category) },
-                                     set: { store.setAll(category, $0) }))
+            Toggle("", isOn: $allSelected)
                 .toggleStyle(CheckboxToggleStyle())
                 .labelsHidden()
-                .disabled(count == 0 || store.isBusy)
-                .help(String(format: HELP_SELECT_ALL_FORMAT, category.displayPath))
-                .accessibilityLabel(Text(String(format: HELP_SELECT_ALL_FORMAT, category.displayPath)))
-            Text(category.title).font(.headline)
-            Text(category.displayPath)
+                .disabled(count == 0 || isBusy)
+                .help(String(format: HELP_SELECT_ALL_FORMAT, subtitle))
+                .accessibilityLabel(Text(String(format: HELP_SELECT_ALL_FORMAT, subtitle)))
+            Text(title).font(.headline)
+            Text(subtitle)
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .offset(y: HEADER_PATH_VERTICAL_OFFSET)
@@ -342,10 +364,106 @@ struct SectionHeader: View {
     }
 }
 
+/// The first section: the apps that open at login. They can only be ticked and removed.
+struct LoginSection: View {
+    @ObservedObject var store: Store
+    @Binding var isCollapsed: Bool
+
+    var body: some View {
+        let rows = store.visibleLoginItems
+        Section(header: SectionHeader(
+                    title: LOGIN_SECTION_TITLE, subtitle: LOGIN_SECTION_SUBTITLE,
+                    count: rows.count, isBusy: store.isBusy,
+                    allSelected: Binding(get: { store.allLoginItemsSelected },
+                                         set: { store.setAllLoginItems($0) }),
+                    isCollapsed: $isCollapsed)) {
+            if !isCollapsed {
+                if !store.loginLoaded {
+                    note(TEXT_LOGIN_LOADING)
+                } else if let error = store.loginError {
+                    note(error)
+                } else if rows.isEmpty {
+                    note(store.isFiltering ? TEXT_NO_MATCHES : TEXT_NO_ITEMS)
+                }
+                ForEach(rows) { item in
+                    LoginRow(item: item, store: store)
+                }
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, EMPTY_SECTION_INDENT)
+    }
+}
+
+struct LoginRow: View {
+    let item: LoginItem
+    @ObservedObject var store: Store
+
+    var body: some View {
+        HStack(spacing: ROW_SPACING) {
+            Toggle("", isOn: Binding(get: { store.selected.contains(item.id) },
+                                     set: { _ in store.toggle(item) }))
+                .toggleStyle(CheckboxToggleStyle())
+                .labelsHidden()
+                .disabled(store.isBusy)
+                .accessibilityLabel(Text(item.fileName))
+
+            // No launchd state: an empty space keeps the names aligned with the job rows.
+            Color.clear.frame(width: STATUS_DOT_SIZE, height: STATUS_DOT_SIZE)
+
+            Text(item.fileName)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            let warnings = item.warnings
+            if !warnings.isEmpty {
+                Image(systemName: SYMBOL_MISSING_BINARY).foregroundColor(.orange).help(warnings.joined(separator: WARNING_TOOLTIP_SEPARATOR))
+            }
+
+            Spacer(minLength: ROW_TRAILING_MIN_SPACER)
+
+            InfoButton(store: store, title: item.fileName,
+                         url: item.path.isEmpty ? nil : URL(fileURLWithPath: item.path),
+                     inspect: { Inspector.details(for: item) })
+        }
+        .padding(.vertical, ROW_VERTICAL_PADDING)
+    }
+}
+
+/// The ⓘ button at the end of a row, with its popover. Shared by job rows and login rows.
+struct InfoButton: View {
+    let store: Store
+    let title: String
+    let url: URL?
+    let inspect: () -> ItemDetails
+    @StateObject private var info = InfoModel()
+
+    var body: some View {
+        // Details are gathered first and the popover opens once they are ready,
+        // so it never resizes while it is on screen.
+        Button { info.load(inspect) { store.openInfo = info; info.isShown = true } } label: {
+            Image(systemName: SYMBOL_INFO)
+        }
+        .buttonStyle(BorderlessButtonStyle())
+        .disabled(info.isLoading)
+        // The icon stays in place (so the row never shifts) but is hidden behind the spinner.
+        .opacity(info.showsSpinner ? 0 : 1)
+        .overlay(Group { if info.showsSpinner { ProgressView().controlSize(.small) } })
+        .help(HELP_INFO)
+        .accessibilityLabel(Text(HELP_INFO))
+        .popover(isPresented: $info.isShown, arrowEdge: .trailing) {
+            InfoView(title: title, url: url, details: info.details)
+        }
+    }
+}
+
 struct ItemRow: View {
     let item: LaunchItem
     @ObservedObject var store: Store
-    @StateObject private var info = InfoModel()
 
     var body: some View {
         HStack(spacing: ROW_SPACING) {
@@ -387,21 +505,8 @@ struct ItemRow: View {
 
             Spacer(minLength: ROW_TRAILING_MIN_SPACER)
 
-            // Details are gathered first and the popover opens once they are ready,
-            // so it never resizes while it is on screen.
-            Button { info.load(item) { store.openInfo = info; info.isShown = true } } label: {
-                Image(systemName: SYMBOL_INFO)
-            }
-            .buttonStyle(BorderlessButtonStyle())
-            .disabled(info.isLoading)
-            // The icon stays in place (so the row never shifts) but is hidden behind the spinner.
-            .opacity(info.showsSpinner ? 0 : 1)
-            .overlay(Group { if info.showsSpinner { ProgressView().controlSize(.small) } })
-            .help(HELP_INFO)
-            .accessibilityLabel(Text(HELP_INFO))
-            .popover(isPresented: $info.isShown, arrowEdge: .trailing) {
-                InfoView(item: item, details: info.details)
-            }
+            InfoButton(store: store, title: item.fileName, url: item.url,
+                     inspect: { Inspector.details(for: item) })
         }
         .padding(.vertical, ROW_VERTICAL_PADDING)
         .contextMenu { jobMenu }
@@ -502,7 +607,7 @@ final class InfoModel: ObservableObject {
     private var loadNumber = 0
 
     /// Always re-inspects (PID and state change), then calls `done` on the main thread.
-    func load(_ item: LaunchItem, done: @escaping () -> Void) {
+    func load(_ inspect: @escaping () -> ItemDetails, done: @escaping () -> Void) {
         guard !isLoading else { return }
         isLoading = true
         loadNumber += 1
@@ -511,7 +616,7 @@ final class InfoModel: ObservableObject {
             if let self = self, self.isLoading, self.loadNumber == thisLoad { self.showsSpinner = true }
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            let d = Inspector.details(for: item)
+            let d = inspect()
             DispatchQueue.main.async {
                 self.details = d
                 self.isLoading = false
@@ -523,13 +628,14 @@ final class InfoModel: ObservableObject {
 }
 
 struct InfoView: View {
-    let item: LaunchItem
+    let title: String
+    let url: URL?   // what "Reveal in Finder" shows; nil if unknown
     let details: ItemDetails
 
     var body: some View {
         VStack(alignment: .leading, spacing: INFO_SPACING) {
             // Title centred across the popover (long names wrap, each line centred).
-            Text(item.fileName).font(.headline)
+            Text(title).font(.headline)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, alignment: .center)
             ForEach(details.warnings, id: \.self) { w in
@@ -550,8 +656,9 @@ struct InfoView: View {
             HStack {
                 Spacer()
                 Button(BUTTON_REVEAL) {
-                    NSWorkspace.shared.activateFileViewerSelecting([item.url])
+                    if let url = url { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
+                .disabled(!(url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false))
             }
         }
         .padding(INFO_PADDING)

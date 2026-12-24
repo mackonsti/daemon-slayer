@@ -17,6 +17,7 @@
 		B10000000000000000000008 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* ContentView.swift */; };
 		B10000000000000000000009 /* JobControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* JobControl.swift */; };
 		B1000000000000000000000A /* HelpWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* HelpWindow.swift */; };
+		B1000000000000000000000B /* LoginItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* LoginItems.swift */; };
 		D10000000000000000000004 /* DaemonSlayer.icns in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000003 /* DaemonSlayer.icns */; };
 		D10000000000000000000007 /* Help.html in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000006 /* Help.html */; };
 /* End PBXBuildFile section */
@@ -32,11 +33,13 @@
 		A10000000000000000000008 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000009 /* JobControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobControl.swift; sourceTree = "<group>"; };
 		A1000000000000000000000A /* HelpWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpWindow.swift; sourceTree = "<group>"; };
+		A1000000000000000000000B /* LoginItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItems.swift; sourceTree = "<group>"; };
 		C10000000000000000000005 /* Daemon Slayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Daemon Slayer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000000000000000000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		D10000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D10000000000000000000003 /* DaemonSlayer.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = DaemonSlayer.icns; sourceTree = "<group>"; };
 		D10000000000000000000006 /* Help.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Help.html; sourceTree = "<group>"; };
+		D10000000000000000000008 /* DaemonSlayer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DaemonSlayer.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,6 +70,7 @@
 				A1000000000000000000000A /* HelpWindow.swift */,
 				A10000000000000000000005 /* Inspector.swift */,
 				A10000000000000000000009 /* JobControl.swift */,
+				A1000000000000000000000B /* LoginItems.swift */,
 				A10000000000000000000002 /* Models.swift */,
 				A10000000000000000000006 /* Remover.swift */,
 				A10000000000000000000003 /* Scanner.swift */,
@@ -89,6 +93,7 @@
 			children = (
 				D10000000000000000000001 /* Version.xcconfig */,
 				D10000000000000000000002 /* Info.plist */,
+				D10000000000000000000008 /* DaemonSlayer.entitlements */,
 				D10000000000000000000003 /* DaemonSlayer.icns */,
 				D10000000000000000000006 /* Help.html */,
 			);
@@ -166,6 +171,7 @@
 				B10000000000000000000004 /* Shell.swift in Sources */,
 				B10000000000000000000005 /* Inspector.swift in Sources */,
 				B1000000000000000000000A /* HelpWindow.swift in Sources */,
+				B1000000000000000000000B /* LoginItems.swift in Sources */,
 				B10000000000000000000006 /* Remover.swift in Sources */,
 				B10000000000000000000009 /* JobControl.swift in Sources */,
 				B10000000000000000000007 /* Store.swift in Sources */,
@@ -221,13 +227,14 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = D10000000000000000000001 /* Version.xcconfig */;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/DaemonSlayer.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = "$(CURRENT_PROJECT_VERSION)";
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Daemon Slayer";
@@ -249,13 +256,14 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = D10000000000000000000001 /* Version.xcconfig */;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/DaemonSlayer.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = "$(CURRENT_PROJECT_VERSION)";
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Daemon Slayer";

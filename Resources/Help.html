@@ -45,13 +45,14 @@
 <header>
   <h1>Daemon Slayer Help</h1>
   <p class="sub">See what starts by itself on your Mac when you boot and switch off or remove what you don't want.</p>
-  <p>Many applications install small background helpers (<em>launch agents</em> and <em>launch daemons</em>) that macOS starts automatically. Uninstalled apps often leave theirs behind. Daemon Slayer lists them all in three sections, tells you which ones run, which are broken or suspicious and lets you disable, enable or remove them safely.</p>
+  <p>Many applications install small background helpers (<em>launch agents</em> and <em>launch daemons</em>) that macOS starts automatically. Uninstalled apps often leave theirs behind. Daemon Slayer lists them all in three sections (below your login applications), tells you which ones run, which are broken or suspicious and lets you disable, enable or remove them safely.</p>
 </header>
 
 <nav>
   <strong>Help contents</strong>
   <ol>
     <li><a href="#sections">The three jobs sections</a></li>
+    <li><a href="#login">Login Applications</a></li>
     <li><a href="#window">The window</a></li>
     <li><a href="#reading">Reading the list</a></li>
     <li><a href="#search">Search and keyboard keys</a></li>
@@ -74,14 +75,25 @@
   <tr><td>System Agents</td><td><code>/Library/LaunchAgents</code></td><td>when any user logs in, as that user</td><td>yes</td></tr>
   <tr><td>System Daemons</td><td><code>/Library/LaunchDaemons</code></td><td>at startup, as root, without anyone logged in</td><td>yes</td></tr>
 </table>
-<p>Each section has a box that ticks everything in it, a count and an arrow to collapse it. The list is scanned when the app starts and after every change. Coming back to the app re-scans it only if the last scan is more than two minutes old.</p>
+<p>Each section has a box that ticks everything in it, a count and an arrow to collapse it. The list is scanned when the application starts and after every change. Coming back to the application re-scans it only if the last scan is more than two minutes old.</p>
+</section>
+
+<section id="login">
+<h2>Login Applications</h2>
+<p>The first section of the list shows the applications that open when you log in: the <em>Open at Login</em> list of System Settings → General → Login Items & Extensions.</p>
+<ul>
+  <li>Tick the ones you no longer want and press <strong>Remove</strong>. They only leave the list: the applications stay installed and nothing goes to the Trash. To add one again, use System Settings.</li>
+  <li>An orange ⚠️ means the application no longer exists or sits outside the usual Applications folders. Its ⓘ shows the path, version and code signature.</li>
+  <li>There is nothing to enable or disable here, so the rows have no right-click menu. The section is hidden while a state filter is on.</li>
+</ul>
+<p>If the section shows a problem, or shows nothing while System Settings lists applications, choose <strong>Daemon Slayer → Use AppleScript for Login Items</strong>. The application then reads the list another way and macOS asks once whether it may control <em>System Events</em>. The choice lasts until you quit.</p>
 </section>
 
 <section id="window">
 <h2>The window</h2>
 <ul>
-  <li><strong>Search</strong> and the <strong>state filter</strong> button sit at the top; the three sections fill the middle.</li>
-  <li>The <strong>bottom bar</strong> shows how many items you have ticked (or "Scanning…", "Removing…" while it works), a small colour key for the dots (hover over it for the meaning) and the <strong>Remove</strong> and <strong>Close</strong> buttons. Remove is greyed until something is ticked and while the app is busy.</li>
+  <li><strong>Search</strong>, the <strong>state filter</strong> button and the <strong>Refresh</strong> button (a circular arrow) sit at the top; the sections fill the middle.</li>
+  <li>The <strong>bottom bar</strong> shows how many items you have ticked (or "Scanning…", "Removing…" while it works), a small colour key for the dots (hover over it for the meaning) and the <strong>Remove</strong> and <strong>Close</strong> buttons. Remove is greyed until something is ticked and while the application is busy.</li>
   <li>Almost everything has a <strong>tooltip</strong>: hover over a dot, an icon, a section's tick box or the ⓘ to read what it means.</li>
   <li>The window has a minimum and maximum size, can't be zoomed or made full screen and reopens where you left it.</li>
 </ul>
@@ -103,20 +115,21 @@
   <tr><td>🔓</td><td>A job you unlocked. It can be ticked, removed, enabled and disabled until you quit the app.</td></tr>
   <tr><td>⚠️ (orange)</td><td>Something is wrong: no <code>Label</code>, no program, a missing program (often left over from an uninstalled app) or a fake Apple job (see below). Hover to read why.</td></tr>
   <tr><td>⛔ (red)</td><td>The file can't be read at all: damaged, not an ordinary file or far too large for a plist.</td></tr>
-  <tr><td>🚫 (red)</td><td>Disabled in macOS (for example by this app or in System Settings → Login Items). It will not load until enabled again.</td></tr>
+  <tr><td>🚫 (red)</td><td>Disabled in macOS (for example by this application or in System Settings → Login Items). It will not load until enabled again.</td></tr>
   <tr><td><svg class="eye"><use href="#eye-slash"/></svg> (red)</td><td>A hidden .plist file (see below).</td></tr>
 </table>
 </section>
 
 <section id="search">
 <h2>Search and keyboard keys</h2>
-<p>The Search field filters all three sections at once, by file name or label (any letter case). A collapsed section that has matches opens by itself and a section's tick-all box then ticks only the matching rows. The cursor is in the Search field when the app starts, so you can just type.</p>
+<p>The Search field filters all sections at once, by file name or label (any letter case). A collapsed section that has matches opens by itself and a section's tick-all box then ticks only the matching rows. The cursor is in the Search field when the application starts, so you can just type.</p>
 <p>The button to the left of the field (a filter icon and the current choice) shows only the jobs in one state: <strong>All jobs</strong>, <strong>Running</strong>, <strong>Loaded (idle)</strong>, <strong>Not in use</strong> or <strong>Disabled</strong>. A checkmark marks the active choice and the icon turns solid while a filter is on. It works together with the search text: a job must match both. Jobs you ticked stay ticked when a filter hides them and <strong>Remove</strong> still removes every ticked job. Its confirmation lists them all.</p>
 <table>
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>Escape</kbd></td><td>Closes an open ⓘ bubble; otherwise clears the search; otherwise resets the state filter; otherwise quits (closes this Help window when it is in front).</td></tr>
   <tr><td><kbd>Return</kbd></td><td>Quits (the <em>Close</em> button). Does nothing while you are typing in Search.</td></tr>
   <tr><td><kbd>Page Up</kbd> <kbd>Page Down</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Scroll the list without clicking into it first (Home and End move the cursor instead while Search has text).</td></tr>
+  <tr><td><kbd>⌘R</kbd></td><td>Refreshes the list (also <em>Refresh List Contents</em> in the application menu).</td></tr>
   <tr><td><kbd>⇧⌘L</kbd></td><td>Show Login Items (application menu).</td></tr>
   <tr><td><kbd>⌘?</kbd></td><td>Opens the Help menu; choose <em>Daemon Slayer Help</em> in it.</td></tr>
 </table>
@@ -136,7 +149,7 @@
   <li><strong>Disable</strong> stops the job now and keeps it from starting again at login or restart.</li>
   <li><strong>Enable</strong> reverses that and loads the job now, exactly as at login. A job that is meant to run all the time or at load starts at once; a job with a trigger (a schedule, a watched folder…) waits for it. It is also offered for a job that is simply "not in use".</li>
 </ul>
-<p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the app asks macOS whether the change really happened and tells you if it didn't. Jobs that can never be changed (no <code>Label</code>, unreadable plist, Apple job) show two greyed lines saying why.</p>
+<p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the application asks macOS whether the change really happened and tells you if it didn't. Jobs that can never be changed (no <code>Label</code>, unreadable plist, Apple job) show two greyed lines saying why.</p>
 <div class="callout">On macOS 13 and later, apps can also register their helpers as <em>Login Items</em>. Their switch in System Settings → Login Items can override what you set here. <strong>Daemon Slayer → Show Login Items</strong> opens that page (on macOS 11–12 it opens Users &amp; Groups).</div>
 </section>
 
@@ -148,12 +161,12 @@
   <li>Items from <code>/Library</code> ask once for your administrator password.</li>
 </ol>
 <p>Each job is unloaded and its plist is moved to the <strong>Trash</strong>. It is never deleted outright, so you can still change your mind. A job is unloaded only after its plist has left its folder, so a failed or cancelled removal leaves that job exactly as it was. If one item fails, the others still go ahead and a summary lists every problem with its path and reason.</p>
-<p>If the app is ever interrupted in the middle of removing an item from <code>/Library</code> (for example by a power cut), the file is not lost: the next time the app starts, it moves what was left over to the Trash and plays the Trash sound.</p>
+<p>If the application is ever interrupted in the middle of removing an item from <code>/Library</code> (for example by a power cut), the file is not lost: the next time the application starts, it moves what was left over to the Trash and plays the Trash sound.</p>
 </section>
 
 <section id="which">
 <h2>Which ones should go?</h2>
-<p>The app can't know what you want, so here are some pointers.</p>
+<p>The application can't know what you want, so here are some pointers.</p>
 <ul>
   <li><strong>Good candidates:</strong> items with an orange ⚠️ saying the program is missing (the application was uninstalled and left its helper behind) and helpers of applications you no longer use.</li>
   <li><strong>Think twice:</strong> anything from security software, backup tools, drivers, VPNs or printers: removing a helper can stop the application that depends on it from working properly. Use ⓘ to see which application a job belongs to and who signed it.</li>
@@ -165,18 +178,19 @@
 <section id="hidden">
 <h2>Hidden and fake Apple jobs</h2>
 <div class="callout danger"><strong>Hidden files.</strong> A plist whose name starts with a dot (for example <code>.com.example.helper.plist</code>) is invisible in Finder, yet macOS still loads it. Malware uses that to hide. Daemon Slayer shows these with a red name and a red <svg class="eye"><use href="#eye-slash"/></svg> icon. They can be removed like any other entry and typing a dot in Search finds them.</div>
-<div class="callout warning"><strong>Fake Apple jobs.</strong> A name starting with <code>com.apple.</code> is not proof of anything. The app checks that the program really is signed by Apple. If it isn't, the job gets a ⚠️ instead of a 🔒 and can be removed.</div>
-<div class="callout warning"><strong>Apple-named jobs that run a script.</strong> Apple's own programs such as <code>sh</code>, <code>bash</code>, <code>zsh</code>, <code>python3</code>, <code>perl</code>, <code>ruby</code>, <code>osascript</code>, <code>env</code> or <code>open</code> are really signed by Apple, but they simply run whatever script or command they are given, and that part is not covered by the signature. A <code>com.apple.</code> job that uses one of them therefore shows 🔒 <em>and</em> ⚠️: it stays protected, but its real behaviour can't be verified. Open its ⓘ to see the arguments.<br>
-To remove or change such a job, <strong>right-click it → Unlock job</strong> and confirm. The job is then marked 🔓 and behaves like any other until you quit the app or choose <strong>Lock again</strong> from the same menu. Genuine Apple jobs that run an ordinary program have no "Unlock job" option at all.</div>
+<div class="callout warning"><strong>Fake Apple jobs.</strong> A name starting with <code>com.apple.</code> is not proof of anything. The application checks that the program really is signed by Apple. If it isn't, the job gets a ⚠️ instead of a 🔒 and can be removed.</div>
+<div class="callout warning"><strong>Apple-named jobs that run a script.</strong> Apple's own programs such as <code>sh</code>, <code>bash</code>, <code>zsh</code>, <code>python3</code>, <code>perl</code>, <code>ruby</code>, <code>osascript</code>, <code>env</code> or <code>open</code> are really signed by Apple, but they simply run whatever script or command they are given and that part is not covered by the signature. A <code>com.apple.</code> job that uses one of them therefore shows 🔒 <em>and</em> ⚠️: it stays protected, but its real behaviour can't be verified. Open its ⓘ to see the arguments.<br>
+To remove or change such a job, <strong>right-click it → Unlock job</strong> and confirm. The job is then marked 🔓 and behaves like any other until you quit the application or choose <strong>Lock again</strong> from the same menu. Genuine Apple jobs that run an ordinary program have no "Unlock job" option at all.</div>
 </section>
 
 <section id="safety">
 <h2>Safety</h2>
 <ul>
-  <li>Only <code>.plist</code> files directly inside the three folders above are ever touched, and genuine Apple jobs never.</li>
-  <li>Everything you remove goes to the Trash first, and nothing is overwritten.</li>
+  <li>Only <code>.plist</code> files directly inside the three folders above are ever touched and genuine Apple jobs never.</li>
+  <li>Everything you remove goes to the Trash first and nothing is overwritten.</li>
   <li>A failed or cancelled removal leaves the job exactly as it was; each item is checked afterwards.</li>
   <li>Removing a job never touches the program it runs, only its launch plist.</li>
+  <li>Removing a login application only takes it off the list.</li>
   <li>The administrator password is asked only for items in <code>/Library</code>, through the standard macOS dialog. Unlocking a job doesn't need it.</li>
 </ul>
 </section>
@@ -196,8 +210,10 @@ To remove or change such a job, <strong>right-click it → Unlock job</strong> a
   <tr><td>"Not removed" or "Warning" after a removal</td><td>Read the reason in the summary. A warning means the file did go to the Trash but its job could not be stopped now; it stops at the next logout or restart.</td></tr>
   <tr><td>Nothing happens after the password prompt</td><td>If you pressed Cancel, nothing was changed.</td></tr>
   <tr><td>A job comes back after removal</td><td>Its application installs it again at launch. Uninstall or configure that application instead.</td></tr>
+  <tr><td>Login Applications says it is not permitted</td><td>Allow Daemon Slayer to control System Events in System Settings → Privacy &amp; Security → Automation, then press Refresh.</td></tr>
+  <tr><td>"System Events did not answer"</td><td>Reply to any macOS permission question, then press Refresh.</td></tr>
   <tr><td>Can't quit</td><td>A removal or an Enable/Disable is still running; try again in a moment.</td></tr>
-  <tr><td>macOS blocks the first launch</td><td>Builds from GitHub are not notarized: open the app once through System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</td></tr>
+  <tr><td>macOS blocks the first launch</td><td>Builds from GitHub are not notarized: open the application once through System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</td></tr>
 </table>
 </section>
 

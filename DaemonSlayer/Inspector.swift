@@ -27,6 +27,9 @@ private let ROW_SIGNED_BY      = "Signed by"
 private let ROW_TEAM_ID        = "Team ID"
 private let ROW_CODE_ID        = "Code ID"
 private let ROW_SIGNATURE_OK   = "Signature valid"
+private let ROW_LOGIN_NAME     = "Name"
+private let ROW_START_HIDDEN   = "Start hidden"
+private let ROW_VERSION        = "Version"
 
 // Values
 private let VALUE_NONE              = "—"
@@ -38,6 +41,7 @@ private let VALUE_DISABLED          = "Yes — launchd will not load it until it
 private let VALUE_NOT_SIGNED        = "Not signed"
 private let VALUE_ADHOC_SIGNED      = "Ad-hoc (no developer identity)"
 private let VALUE_INVALID_FORMAT    = "No — %@"
+private let VALUE_NOT_CHECKED       = "Not checked (takes way too long)"
 private let OWNER_MODE_FORMAT       = "%@ / %@"
 private let APP_NAME_VERSION_FORMAT = "%@ %@"
 private let OCTAL_RADIX             = 8
@@ -136,7 +140,28 @@ enum Inspector {
             }
         }
 
-        // Code signature (codesign prints its details on stderr)
+        appendSignature(of: program, to: &d)
+        return d
+    }
+
+    /// Details of one "Open at Login" application.
+    static func details(for login: LoginItem) -> ItemDetails {
+        var d = ItemDetails()
+        d.warnings = login.warnings
+        d.rows.append((ROW_LOGIN_NAME, login.name))
+        d.rows.append((ROW_FILE, login.path.isEmpty ? VALUE_UNKNOWN : login.path))
+        d.rows.append((ROW_START_HIDDEN, login.isHidden ? VALUE_YES : VALUE_NO))
+        guard login.exists else { return d }
+        if let b = Bundle(path: login.path) {
+            d.rows.append((ROW_VERSION, b.infoDictionary?[BUNDLE_KEY_SHORT_VERSION] as? String ?? VALUE_UNKNOWN))
+            if let id = b.bundleIdentifier { d.rows.append((ROW_BUNDLE_ID, id)) }
+        }
+        appendSignature(of: login.path, to: &d)
+        return d
+    }
+
+    /// Code signature rows (codesign prints its details on stderr).
+    private static func appendSignature(of program: String, to d: inout ItemDetails) {
         let cs = Shell.run(TOOL_CODESIGN, CODESIGN_DISPLAY_ARGS + [program], timeout: CODESIGN_DISPLAY_TIMEOUT_SECONDS)
         let csText = cs.stderr
         if cs.status != 0 {
@@ -156,8 +181,10 @@ enum Inspector {
             }
             if authorities.isEmpty { d.rows.append((ROW_SIGNATURE, VALUE_ADHOC_SIGNED)) }
             let verify = Shell.run(TOOL_CODESIGN, CODESIGN_VERIFY_ARGS + [program], timeout: CODESIGN_VERIFY_TIMEOUT_SECONDS)
-            d.rows.append((ROW_SIGNATURE_OK, verify.status == 0 ? VALUE_YES : String(format: VALUE_INVALID_FORMAT, verify.output)))
+
+            // A very large application can exceed the time limit: that says nothing about its signature
+            d.rows.append((ROW_SIGNATURE_OK, verify.status == 0 ? VALUE_YES
+                : verify.timedOut ? VALUE_NOT_CHECKED : String(format: VALUE_INVALID_FORMAT, verify.output)))
         }
-        return d
     }
 }

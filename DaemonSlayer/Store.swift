@@ -3,19 +3,25 @@ import AppKit
 // MARK: - Constants
 
 private let WORK_QUEUE_LABEL = "DaemonSlayer.work"
+private let LOGIN_API_QUEUE_LABEL = "DaemonSlayer.login.api"
+private let LOGIN_SCRIPT_QUEUE_LABEL = "DaemonSlayer.login.script"
+
+/// The way the login list is read at launch. false: native API; true: AppleScript
+/// (The application menu switches it while the app runs).
+private let LOGIN_USE_SCRIPT_BY_DEFAULT = false
 private let STATUS_SCANNING  = "Scanning…"
 private let STATUS_REMOVING  = "Removing…"
 private let STATUS_ENABLING  = "Enabling…"
 private let STATUS_DISABLING = "Disabling…"
 
 /// Played when leftovers from an interrupted removal were moved to the Trash at launch: the first of
-/// these Finder/Dock trash sounds that exists on this Mac (searched for by file name inside the CoreAudio
+/// these Finder/Dock trash sounds that exists on this Mac (searched for by filename inside the CoreAudio
 /// component, so it is found wherever this macOS version keeps it), in this order of preference.
 private let STAGING_TRASHED_SOUND_FILES = ["move to trash.aif", "drag to trash.aif", "empty trash.aif"]
 private let SYSTEM_SOUNDS_SEARCH_ROOT = "/System/Library/Components/CoreAudio.component"
 
-/// Used if none of those files can be found: the name of a system sound (the files in
-/// /System/Library/Sounds). Exact alternatives:
+/// Used if none of those files can be found: the name of a system sound
+/// (the files in /System/Library/Sounds). Exact alternatives:
 ///   "Basso"  "Blow"  "Bottle"  "Frog"  "Funk"    "Glass"      "Hero"
 ///   "Morse"  "Ping"  "Pop"     "Purr"  "Sosumi"  "Submarine"  "Tink"
 private let STAGING_TRASHED_FALLBACK_SOUND_NAME = "Sosumi"
@@ -60,7 +66,31 @@ enum StateFilter: CaseIterable {
 }
 
 final class Store: ObservableObject {
+    /// Id of the "Login Applications" section in `collapsed` (Category ids start at 0).
+    static let loginSectionID = -1
+
     @Published private(set) var items: [Category: [LaunchItem]] = [:]
+
+    /// The "Open at Login" apps. Read off the job queue: with AppleScript, macOS
+    /// first asks for permission and the job lists must not wait for the answer.
+    @Published private(set) var loginItems: [LoginItem] = []
+    @Published private(set) var loginLoaded = false
+    @Published private(set) var loginError: String?
+
+    /// false: the login list comes from the native API. true: from AppleScript (menu choice, not saved).
+    @Published var useScriptLoginItems = LOGIN_USE_SCRIPT_BY_DEFAULT { didSet { switchLoginSource() } }
+    private var loginSource: LoginItemSource { LoginItems.source(useScript: useScriptLoginItems) }
+
+    /// One queue per source, so an AppleScript call still waiting for an answer never holds up the API.
+    private let loginAPIQueue = DispatchQueue(label: LOGIN_API_QUEUE_LABEL, qos: .userInitiated)
+    private let loginScriptQueue = DispatchQueue(label: LOGIN_SCRIPT_QUEUE_LABEL, qos: .userInitiated)
+    private var loginQueue: DispatchQueue { useScriptLoginItems ? loginScriptQueue : loginAPIQueue }
+
+    /// Changes when the login section is filled anew; the list is then rebuilt and starts at the top.
+    @Published private(set) var listGeneration = 0
+
+    /// Tells loads apart, so an older, slower read never overwrites a newer one.
+    private var loginLoadNumber = 0
 
     /// false until the first complete scan has finished; the list shows a placeholder until then.
     @Published private(set) var hasLoaded = false
@@ -92,7 +122,8 @@ final class Store: ObservableObject {
 
     private func openSectionsWithMatches() {
         guard isFiltering else { return }
-        let open = Set(Category.allCases.filter { !visibleItems($0).isEmpty }.map(\.id))
+        var open = Set(Category.allCases.filter { !visibleItems($0).isEmpty }.map(\.id))
+        if !visibleLoginItems.isEmpty { open.insert(Store.loginSectionID) }
         if !collapsed.isDisjoint(with: open) { collapsed.subtract(open) }
     }
 
@@ -121,6 +152,19 @@ final class Store: ObservableObject {
                              || ($0.label?.localizedCaseInsensitiveContains(term) ?? false) }
     }
 
+    /// Login apps have no launchd state, so their section shows only under "All jobs".
+    var showsLoginSection: Bool { stateFilter == .all }
+
+    var visibleLoginItems: [LoginItem] {
+        guard showsLoginSection else { return [] }
+        let term = filter.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty else { return loginItems }
+        return loginItems.filter { $0.fileName.localizedCaseInsensitiveContains(term)
+                                   || $0.name.localizedCaseInsensitiveContains(term) }
+    }
+
+    var selectedLoginItems: [LoginItem] { loginItems.filter { selected.contains($0.id) } }
+
     var isFiltering: Bool { !filter.trimmingCharacters(in: .whitespaces).isEmpty || stateFilter != .all }
 
     var selectedItems: [LaunchItem] {
@@ -130,6 +174,7 @@ final class Store: ObservableObject {
     /// Full re-scan. Skipped if work is already queued (that work ends with a fresh scan anyway).
     func refresh() {
         guard pendingJobs == 0 else { return }
+        loadLoginItems()
         begin(status: STATUS_SCANNING)
         queue.async {
             let scanned = Scanner.scan()
@@ -161,22 +206,43 @@ final class Store: ObservableObject {
         return !ids.isEmpty && ids.allSatisfy(selected.contains)
     }
 
+    func toggle(_ item: LoginItem) {
+        if selected.contains(item.id) { selected.remove(item.id) } else { selected.insert(item.id) }
+    }
+
+    func setAllLoginItems(_ on: Bool) {
+        let ids = visibleLoginItems.map(\.id)
+        if on { selected.formUnion(ids) } else { selected.subtract(ids) }
+    }
+
+    var allLoginItemsSelected: Bool {
+        let ids = visibleLoginItems.map(\.id)
+        return !ids.isEmpty && ids.allSatisfy(selected.contains)
+    }
+
     /// Removes exactly the items the user confirmed. Never dropped:
     /// if a scan is still running it waits behind it on the serial queue.
-    func remove(_ targets: [LaunchItem]) {
-        guard !targets.isEmpty, !isModifying else { return }
+    func remove(_ targets: [LaunchItem], loginItems logins: [LoginItem] = []) {
+        guard !(targets.isEmpty && logins.isEmpty), !isModifying else { return }
         isModifying = true
         begin(status: STATUS_REMOVING)
+        let source = loginSource, sourceQueue = loginQueue
         queue.async {
-            let issues = Remover.remove(targets)
+            // Login entries are handled on their source's queue, so never while it reads the list.
+            let login = logins.isEmpty ? nil : sourceQueue.sync { source.remove(logins) }
+            let issues = Remover.remove(targets) + (login?.issues ?? [])
             let scanned = Scanner.scan()
             DispatchQueue.main.async {
                 self.isModifying = false
                 self.selected = []
                 self.finish(with: scanned)
+                if let after = login?.after {
+                    self.loginLoadNumber += 1   // a read that started earlier is out of date
+                    self.show(after)
+                }
                 self.issues = issues
                 self.issuesFromRemoval = true
-                self.othersSucceeded = targets.count > issues.count   // at most one issue per item
+                self.othersSucceeded = targets.count + logins.count > issues.count   // at most one issue per item
                 self.showIssues = !issues.isEmpty
             }
         }
@@ -218,6 +284,42 @@ final class Store: ObservableObject {
     }
 
     // MARK: - Private
+
+    /// Shows "Reading…" until the other source answers, so the old list is never taken for the new one.
+    private func switchLoginSource() {
+        selected.subtract(loginItems.map(\.id))
+        loginItems = []
+        loginError = nil
+        loginLoaded = false
+        listGeneration += 1
+        loadLoginItems()
+    }
+
+    private func loadLoginItems() {
+        loginLoadNumber += 1
+        let thisLoad = loginLoadNumber
+        let source = loginSource
+        loginQueue.async {
+            let listing = source.list()
+            DispatchQueue.main.async {
+                guard thisLoad == self.loginLoadNumber else { return }
+                self.show(listing)
+            }
+        }
+    }
+
+    private func show(_ listing: LoginListing) {
+        // Rows arriving at the top of a shown list would push it down: start it afresh instead.
+        // (A Refresh of an already filled section keeps the scroll position)
+        if loginItems.isEmpty && !listing.items.isEmpty { listGeneration += 1 }
+        loginItems = listing.items
+        loginError = listing.error
+        loginLoaded = true
+        // Drop ticks of entries that are gone; job ticks are pruned by finish(with:).
+        let valid = Set(listing.items.map(\.id))
+        let jobs = Set(items.values.flatMap { $0 }.map(\.id))
+        selected = selected.filter { valid.contains($0) || jobs.contains($0) }
+    }
 
     /// Moves any leftovers of an interrupted removal to the Trash and, if there were some, plays the
     /// Trash sound. (Files that cannot be moved simply stay, and are tried again at the next launch.)
@@ -270,6 +372,7 @@ final class Store: ObservableObject {
         items = markingUnlocked(scanned)
         lastScan = Date()
         let valid = Set(items.values.flatMap { $0 }.filter { !$0.isProtected }.map(\.id))
+            .union(loginItems.map(\.id))
         selected = selected.intersection(valid)
         // *****************************************************************************************
         // *** STAGING LEFTOVERS CHECK, ACTIVE: at launch, right after the list first appears,   ***

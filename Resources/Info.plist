@@ -4,5 +4,7 @@
 <dict>
 	<key>CFBundleIconFile</key>
 	<string>DaemonSlayer</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>This tool lists the applications that open at login and allows to take any of them off that list.</string>
 </dict>
 </plist>

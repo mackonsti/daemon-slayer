@@ -12,9 +12,9 @@ let APP_NAME = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Stri
 private let WINDOW_TITLE = APP_NAME
 private let WINDOW_AUTOSAVE_NAME = "MainWindow"
 private let WINDOW_DEFAULT_WIDTH: CGFloat = 560
-private let WINDOW_DEFAULT_HEIGHT: CGFloat = 600
+private let WINDOW_DEFAULT_HEIGHT: CGFloat = 610
 private let WINDOW_MIN_WIDTH: CGFloat = 500
-private let WINDOW_MIN_HEIGHT: CGFloat = 440
+private let WINDOW_MIN_HEIGHT: CGFloat = 456
 private let WINDOW_MAX_WIDTH: CGFloat = 820
 private let WINDOW_MAX_HEIGHT: CGFloat = 760
 
@@ -37,6 +37,7 @@ private let KEY_LOGIN_ITEMS = "l"   // with Shift: ⇧⌘L
 private let KEY_NONE = ""
 private let KEY_QUIT = "q"
 private let KEY_REFRESH = "r"   // ⌘R
+private let MENU_ALTERNATIVE_ITEMS = "Use AppleScript for Login Items"
 private let MENU_ABOUT_FORMAT = "About %@"
 private let MENU_HELP = "Help"
 private let MENU_HELP_ITEM_FORMAT = "%@ Help"
@@ -271,10 +272,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func refreshList(_ sender: Any?) { store.refresh() }
 
-    /// Greys "Refresh List Contents" while the app is busy or a confirmation sheet is open.
+    /// Switches the login list between the native API (unticked) and AppleScript (ticked).
+    @objc private func toggleLoginSource(_ sender: Any?) { store.useScriptLoginItems.toggle() }
+
+    /// Ticks the login-list choice and greys it and "Refresh List Contents" while
+    /// the app is busy or a dialog or sheet is open.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard menuItem.action == #selector(refreshList(_:)) else { return true }
-        return !store.isBusy && window.attachedSheet == nil
+        switch menuItem.action {
+        case #selector(toggleLoginSource(_:)): menuItem.state = store.useScriptLoginItems ? .on : .off
+        case #selector(refreshList(_:)):       break
+        default:                               return true
+        }
+        return !store.isBusy && window.attachedSheet == nil && NSApp.modalWindow == nil
     }
 
     private func buildMenu() -> NSMenu {
@@ -288,16 +297,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appMenu = NSMenu()
 
         appMenu.addItem(withTitle: String(format: MENU_ABOUT_FORMAT, name),
-                        action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: KEY_NONE)
+                           action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
 
         let loginItems = appMenu.addItem(withTitle: MENU_SHOW_LOGIN_ITEMS,
                                             action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
         loginItems.keyEquivalentModifierMask = [.command, .shift]
         loginItems.target = self
+        appMenu.addItem(.separator())
 
-        let refresh = appMenu.addItem(withTitle: MENU_REFRESH, action: #selector(refreshList(_:)), keyEquivalent: KEY_REFRESH)
+        let refresh = appMenu.addItem(withTitle: MENU_REFRESH,
+                                         action: #selector(refreshList(_:)), keyEquivalent: KEY_REFRESH)
         refresh.target = self
+        let loginSource = appMenu.addItem(withTitle: MENU_ALTERNATIVE_ITEMS,
+                                          action: #selector(toggleLoginSource(_:)), keyEquivalent: KEY_NONE)
+        loginSource.target = self
         appMenu.addItem(.separator())
 
         let servicesItem = appMenu.addItem(withTitle: MENU_SERVICES, action: nil, keyEquivalent: KEY_NONE)

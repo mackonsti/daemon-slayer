@@ -14,7 +14,7 @@ private let SHELL_TERMINATE_GRACE_SECONDS = 2
 private let SHELL_STATUS_LAUNCH_FAILED: Int32 = -1
 private let SHELL_STATUS_TIMED_OUT: Int32 = -2
 private let SHELL_MSG_NOT_ALLOWED = "Refusing to run non-allowlisted tool %@"
-private let SHELL_MSG_TIMED_OUT = "Timed-out after %@s"
+private let SHELL_MSG_TIMED_OUT = "Timed-out after %@ sec."
 private let SHELL_SINGLE_QUOTE = "'"
 private let SHELL_ESCAPED_SINGLE_QUOTE = "'\\''"
 private let APPLESCRIPT_QUOTE = "\""
@@ -37,6 +37,7 @@ enum Shell {
         let status: Int32
         let stdout: String
         let stderr: String
+        var timedOut: Bool { status == SHELL_STATUS_TIMED_OUT }
         var output: String { (stdout + stderr).trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
