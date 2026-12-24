@@ -36,12 +36,14 @@ private let KEY_HIDE = "h"
 private let KEY_LOGIN_ITEMS = "l"   // with Shift: ⇧⌘L
 private let KEY_NONE = ""
 private let KEY_QUIT = "q"
+private let KEY_REFRESH = "r"   // ⌘R
 private let MENU_ABOUT_FORMAT = "About %@"
 private let MENU_HELP = "Help"
 private let MENU_HELP_ITEM_FORMAT = "%@ Help"
 private let MENU_HIDE_FORMAT = "Hide %@"
 private let MENU_HIDE_OTHERS = "Hide Others"
 private let MENU_QUIT_FORMAT = "Quit %@"
+private let MENU_REFRESH = "Refresh List Contents"
 private let MENU_SERVICES = "Services"
 private let MENU_SHOW_ALL = "Show All"
 private let MENU_SHOW_LOGIN_ITEMS = "Show Login Items"
@@ -51,7 +53,7 @@ private let USERS_GROUPS_PANE_URL = "x-apple.systempreferences:com.apple.prefere
 
 /// AppKit lifecycle (rather than SwiftUI `App`) so the menu bar and window behaviour
 /// can be controlled exactly on every macOS version from 11 onwards.
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     private var window: NSWindow!
     private let store = Store()
     /// Token of the key monitor; kept so the monitor is owned for the app's lifetime.
@@ -267,6 +269,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func showHelp(_ sender: Any?) { HelpWindow.shared.show() }
 
+    @objc private func refreshList(_ sender: Any?) { store.refresh() }
+
+    /// Greys "Refresh List Contents" while the app is busy or a confirmation sheet is open.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(refreshList(_:)) else { return true }
+        return !store.isBusy && window.attachedSheet == nil
+    }
+
     private func buildMenu() -> NSMenu {
         let main = NSMenu()
         let name = APP_NAME
@@ -276,19 +286,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // The only other menu is Help (no File, Edit or Window menus).
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+
         appMenu.addItem(withTitle: String(format: MENU_ABOUT_FORMAT, name),
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
+
         let loginItems = appMenu.addItem(withTitle: MENU_SHOW_LOGIN_ITEMS,
                                             action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
         loginItems.keyEquivalentModifierMask = [.command, .shift]
         loginItems.target = self
+
+        let refresh = appMenu.addItem(withTitle: MENU_REFRESH, action: #selector(refreshList(_:)), keyEquivalent: KEY_REFRESH)
+        refresh.target = self
         appMenu.addItem(.separator())
+
         let servicesItem = appMenu.addItem(withTitle: MENU_SERVICES, action: nil, keyEquivalent: KEY_NONE)
         let servicesMenu = NSMenu(title: MENU_SERVICES)
         servicesItem.submenu = servicesMenu
         NSApp.servicesMenu = servicesMenu   // macOS fills it in
         appMenu.addItem(.separator())
+
         appMenu.addItem(withTitle: String(format: MENU_HIDE_FORMAT, name),
                         action: #selector(NSApplication.hide(_:)), keyEquivalent: KEY_HIDE)
         let others = appMenu.addItem(withTitle: MENU_HIDE_OTHERS,
@@ -297,6 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(withTitle: MENU_SHOW_ALL,
                            action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
+
         appMenu.addItem(withTitle: String(format: MENU_QUIT_FORMAT, name),
                            action: #selector(NSApplication.terminate(_:)), keyEquivalent: KEY_QUIT)
         appItem.submenu = appMenu

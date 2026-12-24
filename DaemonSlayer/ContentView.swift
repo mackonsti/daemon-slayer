@@ -12,6 +12,8 @@ private let EMPTY_SECTION_INDENT: CGFloat = 26
 private let FILTER_MENU_MIN_WIDTH: CGFloat = 130   // the state filter button beside the search field
 private let FILTER_MENU_SPACING: CGFloat = 8
 private let HELP_FILTER = "Show only jobs in a specific state"
+private let HELP_REFRESH = "Refresh the contents of the list"
+private let SYMBOL_REFRESH = "arrow.clockwise"
 private let SEARCH_BOTTOM_PADDING: CGFloat = 4
 private let SEARCH_PLACEHOLDER = "Search"
 private let SEARCH_TOP_PADDING: CGFloat = 10
@@ -152,6 +154,10 @@ struct ContentView: View {
             HStack(spacing: FILTER_MENU_SPACING) {
                 FilterMenu(filter: $store.stateFilter)
                 SearchField(text: $store.filter)
+                Button(action: store.refresh) { Image(systemName: SYMBOL_REFRESH) }
+                    .buttonStyle(BorderlessButtonStyle())
+                    .disabled(store.isBusy)
+                    .help(HELP_REFRESH)
             }
                 .padding(.horizontal, BOTTOM_BAR_PADDING)
                 .padding(.top, SEARCH_TOP_PADDING)
@@ -162,7 +168,7 @@ struct ContentView: View {
                 } else {
                     ForEach(Category.allCases) { category in
                         Section(header: SectionHeader(store: store, category: category,
-                                                      isCollapsed: collapsedBinding(category))) {
+                                                isCollapsed: collapsedBinding(category))) {
                             if !store.collapsed.contains(category.id) {
                                 let rows = store.visibleItems(category)
                                 if rows.isEmpty {
