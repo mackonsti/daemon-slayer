@@ -32,21 +32,22 @@ private let ROW_START_HIDDEN   = "Start hidden"
 private let ROW_VERSION        = "Version"
 
 // Values
-private let VALUE_NONE              = "—"
-private let VALUE_UNKNOWN           = "?"
-private let VALUE_YES               = "Yes"
-private let VALUE_NO                = "No"
-private let VALUE_NOT_LOADED        = "Not loaded (in launchd)"
-private let VALUE_DISABLED          = "Yes — launchd will not load it until it is enabled again"
-private let VALUE_NOT_SIGNED        = "Not signed"
-private let VALUE_ADHOC_SIGNED      = "Ad-hoc (no developer identity)"
-private let VALUE_INVALID_FORMAT    = "No — %@"
-private let VALUE_NOT_CHECKED       = "Not checked (takes way too long)"
-private let OWNER_MODE_FORMAT       = "%@ / %@"
-private let APP_NAME_VERSION_FORMAT = "%@ %@"
-private let OCTAL_RADIX             = 8
-private let ARGUMENT_SEPARATOR      = " "
-private let LIST_SEPARATOR          = ", "
+private let VALUE_NONE                = "—"
+private let VALUE_UNKNOWN             = "?"
+private let VALUE_YES                 = "Yes"
+private let VALUE_NO                  = "No"
+private let VALUE_NOT_LOADED          = "Not loaded (in launchd)"
+private let VALUE_DISABLED            = "Yes — launchd will not load it until it is enabled again"
+private let VALUE_NOT_SIGNED          = "Not signed"
+private let VALUE_ADHOC_SIGNED        = "Ad-hoc (no developer identity)"
+private let VALUE_APPLE_SIGNER_FORMAT = "Apple (%@)"   // e.g. "Apple (Software Signing)"
+private let VALUE_INVALID_FORMAT      = "No — %@"
+private let VALUE_NOT_CHECKED         = "Not checked (takes way too long)"
+private let OWNER_MODE_FORMAT         = "%@ / %@"
+private let APP_NAME_VERSION_FORMAT   = "%@ %@"
+private let OCTAL_RADIX               = 8
+private let ARGUMENT_SEPARATOR        = " "
+private let LIST_SEPARATOR            = ", "
 
 // launchctl print keys
 private let LAUNCHCTL_KEY_STATE     = "state"
@@ -172,7 +173,12 @@ enum Inspector {
             let lines = csText.split(separator: "\n").map(String.init)
             let authorities = lines.filter { $0.hasPrefix(CODESIGN_PREFIX_AUTHORITY) }
                                    .map { String($0.dropFirst(CODESIGN_PREFIX_AUTHORITY.count)) }
-            if let first = authorities.first { d.rows.append((ROW_SIGNED_BY, first)) }
+            if let first = authorities.first {
+                // "Apple" only if proven: anyone can give their own certificate Apple's names.
+                // The files inside are verified for the "Signature" row below.
+                let isApple = Scanner.appleSignatureTest(program, signerOnly: true).status == 0
+                d.rows.append((ROW_SIGNED_BY, isApple ? String(format: VALUE_APPLE_SIGNER_FORMAT, first) : first))
+            }
             if let team = lines.first(where: { $0.hasPrefix(CODESIGN_PREFIX_TEAM) })?.dropFirst(CODESIGN_PREFIX_TEAM.count) {
                 d.rows.append((ROW_TEAM_ID, String(team)))
             }

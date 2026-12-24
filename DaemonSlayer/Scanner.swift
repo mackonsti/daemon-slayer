@@ -29,6 +29,7 @@ private let BYTES_PER_MEGABYTE: Int64 = 1024 * 1024
 
 /// Is the executable signed by Apple itself? (`anchor apple` cannot be satisfied by naming a certificate.)
 private let CODESIGN_APPLE_ARGS = ["--verify", "-R=anchor apple"]
+private let CODESIGN_SIGNER_ONLY_ARGS = ["--ignore-resources"]
 private let CODESIGN_APPLE_TIMEOUT_SECONDS: TimeInterval = 10
 
 private let PARSE_ERROR_DOMAIN = "DaemonSlayer"
@@ -56,7 +57,7 @@ private let VALUE_UNKNOWN = "?"
 private let DICT_PAIR_FORMAT = "%@=%@"
 private let LIST_SEPARATOR = ", "
 
-private let SCHEDULE_EVERY_SECONDS_FORMAT = "Every %@s"
+private let SCHEDULE_EVERY_SECONDS_FORMAT = "Every %@ seconds"
 private let SCHEDULE_CALENDAR = "Calendar schedule"
 private let SCHEDULE_WATCH = "On path change"
 private let SCHEDULE_MOUNT = "On volume mount"
@@ -137,8 +138,15 @@ enum Scanner {
     /// (launch failure, timeout) it answers true, so an Apple-named job stays protected.
     static func isSignedByApple(_ program: String?) -> Bool {
         guard let p = program, p.hasPrefix(ABSOLUTE_PATH_PREFIX), FileManager.default.fileExists(atPath: p) else { return false }
-        let r = Shell.run(TOOL_CODESIGN, CODESIGN_APPLE_ARGS + [p], timeout: CODESIGN_APPLE_TIMEOUT_SECONDS)
+        let r = appleSignatureTest(p)
         return r.status == 0 || r.status < 0
+    }
+
+    /// The test itself: status 0 only if the program is proven to be signed by Apple.
+    /// signerOnly skips the files inside an app bundle: who signed it, not whether it is intact.
+    static func appleSignatureTest(_ path: String, signerOnly: Bool = false) -> Shell.Result {
+        let extra = signerOnly ? CODESIGN_SIGNER_ONLY_ARGS : []
+        return Shell.run(TOOL_CODESIGN, CODESIGN_APPLE_ARGS + extra + [path], timeout: CODESIGN_APPLE_TIMEOUT_SECONDS)
     }
 
     static func parse(_ url: URL, _ category: Category) -> LaunchItem {

@@ -456,9 +456,16 @@ struct InfoButton: View {
         .overlay(Group { if info.showsSpinner { ProgressView().controlSize(.small) } })
         .help(HELP_INFO)
         .accessibilityLabel(Text(HELP_INFO))
-        .popover(isPresented: $info.isShown, arrowEdge: .trailing) {
+        .popover(isPresented: isShown, arrowEdge: .trailing) {
             InfoView(title: title, url: url, details: info.details)
         }
+    }
+
+    /// After the app closes the bubble itself (with Escape) SwiftUI writes "closed" back while
+    /// it is redrawing. Publishing then is not allowed, so a write that changes nothing is dropped.
+    private var isShown: Binding<Bool> {
+        Binding(get: { info.isShown },
+                set: { if info.isShown != $0 { info.isShown = $0 } })
     }
 }
 

@@ -122,7 +122,7 @@ enum LoginItems: LoginAPIProviding {
         return zip(targets, failures).compactMap { item, failure in
             if after.error == nil && !remaining.contains(item.id) { return nil }
             return RemovalIssue(path: item.path.isEmpty ? item.name : item.path,
-                              reason: failure ?? after.error ?? LOGIN_MSG_STILL_LISTED, partial: false)
+                              reason: after.error ?? failure ?? LOGIN_MSG_STILL_LISTED, partial: false)
         }
     }
 
