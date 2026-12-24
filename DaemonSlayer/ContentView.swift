@@ -11,7 +11,7 @@ private let TEXT_NO_MATCHES = "No matches"
 private let EMPTY_SECTION_INDENT: CGFloat = 26
 private let FILTER_MENU_MIN_WIDTH: CGFloat = 130   // the state filter button beside the search field
 private let FILTER_MENU_SPACING: CGFloat = 8
-private let HELP_FILTER = "Show only jobs in a specific state"
+private let HELP_FILTER = "Show everything, only Login Items\nor only jobs in a specific state"
 private let HELP_REFRESH = "Refresh the contents of the list"
 private let SYMBOL_REFRESH = "arrow.clockwise"
 private let SEARCH_BOTTOM_PADDING: CGFloat = 4
@@ -95,8 +95,8 @@ private let LEGEND_DOT_TEXT_GAP = " "  // between a dot and its word
 private let LEGEND_ITEM_GAP = "    "  // between the three entries
 private let LEGEND_TEXT_RUNNING = "Running"
 private let LEGEND_TEXT_IDLE = "Idle"
-private let LEGEND_TEXT_NOT_LOADED = "Not in use"
-private let LEGEND_HELP = "• Running: has a live process.\n• Idle: loaded, waiting for its trigger.\n• Not in use: launchd has not loaded this job (disabled, stopped, added since login or unusable)."
+private let LEGEND_TEXT_NOT_LOADED = "Not loaded"
+private let LEGEND_HELP = "• Running: has a live process.\n• Idle: loaded, waiting for its trigger.\n• Not loaded: launchd has not loaded this job\n(i.e. disabled, stopped, added since login or unusable)."
 
 // Remove confirmation (one item)
 private let CONFIRM_TITLE_FORMAT = "Remove %@ item%@?"
@@ -178,7 +178,7 @@ struct ContentView: View {
                     if store.showsLoginSection {
                         LoginSection(store: store, isCollapsed: collapsedBinding(Store.loginSectionID))
                     }
-                    ForEach(Category.allCases) { category in
+                    ForEach(store.showsJobSections ? Category.allCases : []) { category in
                         Section(header: SectionHeader(
                                     title: category.title, subtitle: category.displayPath,
                                     count: store.visibleItems(category).count, isBusy: store.isBusy,
@@ -383,7 +383,8 @@ struct LoginSection: View {
                 } else if let error = store.loginError {
                     note(error)
                 } else if rows.isEmpty {
-                    note(store.isFiltering ? TEXT_NO_MATCHES : TEXT_NO_ITEMS)
+                    // The "Login items" filter alone hides nothing here: only search text can.
+                    note(store.filter.trimmingCharacters(in: .whitespaces).isEmpty ? TEXT_NO_ITEMS : TEXT_NO_MATCHES)
                 }
                 ForEach(rows) { item in
                     LoginRow(item: item, store: store)
@@ -522,7 +523,7 @@ struct ItemRow: View {
         } else {
             let idle = !store.isBusy   // nothing while other work runs
             Button(MENU_ENABLE) { store.setEnabled(item, true) }
-                // Disabled or simply not in use right now: enabling loads it.
+                // Disabled or simply not loaded right now: enabling loads it.
                 .disabled(!idle || !(item.isDisabled || item.state == .notLoaded))
             Divider()
             Button(MENU_DISABLE) { store.setEnabled(item, false) }
@@ -571,7 +572,7 @@ func stateColor(_ state: RuntimeState) -> Color {
     }
 }
 
-/// "● Running    ● Idle    ● Not in use" as a single Text (one string, one line),
+/// "● Running    ● Idle    ● Not loaded" as a single Text (one string, one line),
 /// with each dot drawn in exactly the row colour for that state.
 struct StateLegend: View {
     var body: some View {
@@ -721,7 +722,10 @@ struct FilterMenu: View {
     var body: some View {
         Menu {
             Picker("", selection: $filter) {
-                ForEach(StateFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(StateFilter.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                    if option.endsMenuGroup { Divider() }
+                }
             }
             .pickerStyle(InlinePickerStyle())
             .labelsHidden()

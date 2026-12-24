@@ -80,13 +80,13 @@
 
 <section id="login">
 <h2>Login Applications</h2>
-<p>The first section of the list shows the applications that open when you log in: the <em>Open at Login</em> list of System Settings → General → Login Items & Extensions.</p>
+<p>The first section of the list shows the applications that open when you log in: the <em>Open at Login</em> list of System Settings → General → Login Items &amp; Extensions.</p>
 <ul>
   <li>Tick the ones you no longer want and press <strong>Remove</strong>. They only leave the list: the applications stay installed and nothing goes to the Trash. To add one again, use System Settings.</li>
   <li>An orange ⚠️ means the application no longer exists or sits outside the usual Applications folders. Its ⓘ shows the path, version and code signature.</li>
-  <li>There is nothing to enable or disable here, so the rows have no right-click menu. The section is hidden while a state filter is on.</li>
+  <li>There is nothing to enable or disable here, so the rows have no right-click menu. The section is hidden while a job state filter is on. Choose <em>Login items</em> in the filter to see it alone.</li>
 </ul>
-<p>If the section shows a problem, or shows nothing while System Settings lists applications, choose <strong>Daemon Slayer → Use AppleScript for Login Items</strong>. The application then reads the list another way and macOS asks once whether it may control <em>System Events</em>. The choice lasts until you quit.</p>
+<p>If the section shows a problem, or shows nothing while System Settings lists applications, choose <strong>Daemon Slayer → Use AppleScript for Login Items</strong>. The application then reads the list another way and macOS asks once whether it may control <em>System Events</em>. The application remembers the choice.</p>
 </section>
 
 <section id="window">
@@ -105,7 +105,7 @@
 <ul>
   <li><span class="dot green"></span><strong>Running</strong>: it has a live process right now.</li>
   <li><span class="dot yellow"></span><strong>Idle</strong>: loaded in macOS and waiting for its trigger (a schedule, a watched folder…).</li>
-  <li><span class="dot grey"></span><strong>Not in use</strong>: macOS has not loaded it. It may be disabled, stopped, added since you logged in or unusable.</li>
+  <li><span class="dot grey"></span><strong>Not loaded</strong>: macOS has not loaded it. It may be disabled, stopped, added since you logged in or unusable.</li>
 </ul>
 <h3>The icons after the name</h3>
 <table class="icons">
@@ -123,7 +123,7 @@
 <section id="search">
 <h2>Search and keyboard keys</h2>
 <p>The Search field filters all sections at once, by file name or label (any letter case). A collapsed section that has matches opens by itself and a section's tick-all box then ticks only the matching rows. The cursor is in the Search field when the application starts, so you can just type.</p>
-<p>The button to the left of the field (a filter icon and the current choice) shows only the jobs in one state: <strong>All jobs</strong>, <strong>Running</strong>, <strong>Loaded (idle)</strong>, <strong>Not in use</strong> or <strong>Disabled</strong>. A checkmark marks the active choice and the icon turns solid while a filter is on. It works together with the search text: a job must match both. Jobs you ticked stay ticked when a filter hides them and <strong>Remove</strong> still removes every ticked job. Its confirmation lists them all.</p>
+<p>The button to the left of the field (a filter icon and the current choice) shows <strong>All entries</strong>, only the <strong>Login items</strong> or only the jobs in one state: <strong>Running jobs</strong>, <strong>Loaded (idle)</strong>, <strong>Not loaded</strong> or <strong>Disabled jobs</strong> (a disabled job is normally not loaded too). A checkmark marks the active choice and the icon turns solid while a filter is on. It works together with the search text: a row must match both. Jobs you ticked stay ticked when a filter hides them and <strong>Remove</strong> still removes every ticked job. Its confirmation lists them all.</p>
 <table>
   <tr><th>Key</th><th>Does</th></tr>
   <tr><td><kbd>Escape</kbd></td><td>Closes an open ⓘ bubble; otherwise clears the search; otherwise resets the state filter; otherwise quits (closes this Help window when it is in front).</td></tr>
@@ -147,7 +147,7 @@
 <p>Right-click a job to switch it off without deleting anything. The plist stays where it is.</p>
 <ul>
   <li><strong>Disable</strong> stops the job now and keeps it from starting again at login or restart.</li>
-  <li><strong>Enable</strong> reverses that and loads the job now, exactly as at login. A job that is meant to run all the time or at load starts at once; a job with a trigger (a schedule, a watched folder…) waits for it. It is also offered for a job that is simply "not in use".</li>
+  <li><strong>Enable</strong> reverses that and loads the job now, exactly as at login. A job that is meant to run all the time or at load starts at once; a job with a trigger (a schedule, a watched folder…) waits for it. It is also offered for a job that is simply "not loaded".</li>
 </ul>
 <p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the application asks macOS whether the change really happened and tells you if it didn't. Jobs that can never be changed (no <code>Label</code>, unreadable plist, Apple job) show two greyed lines saying why.</p>
 <div class="callout">On macOS 13 and later, apps can also register their helpers as <em>Login Items</em>. Their switch in System Settings → Login Items can override what you set here. <strong>Daemon Slayer → Show Login Items</strong> opens that page (on macOS 11–12 it opens Users &amp; Groups).</div>

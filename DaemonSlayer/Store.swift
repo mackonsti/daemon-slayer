@@ -9,6 +9,10 @@ private let LOGIN_SCRIPT_QUEUE_LABEL = "DaemonSlayer.login.script"
 /// The way the login list is read at launch. false: native API; true: AppleScript
 /// (The application menu switches it while the app runs).
 private let LOGIN_USE_SCRIPT_BY_DEFAULT = false
+
+/// Key of the saved menu choice in the app's preferences.
+private let LOGIN_USE_SCRIPT_KEY = "UseAppleScriptForLoginItems"
+
 private let STATUS_SCANNING  = "Scanning…"
 private let STATUS_REMOVING  = "Removing…"
 private let STATUS_ENABLING  = "Enabling…"
@@ -28,39 +32,45 @@ private let STAGING_TRASHED_FALLBACK_SOUND_NAME = "Sosumi"
 
 /// Entries of the state filter menu beside the search field: the pre-defined state filters.
 /// The order here is the order in the menu. "All" must stay first (it is the default).
-private let FILTER_TITLE_ALL        = "All jobs"
-private let FILTER_TITLE_RUNNING    = "Running"
+private let FILTER_TITLE_ALL        = "All entries"
+private let FILTER_TITLE_LOGIN      = "Login items"
+private let FILTER_TITLE_RUNNING    = "Running jobs"
 private let FILTER_TITLE_LOADED     = "Loaded (idle)"
-private let FILTER_TITLE_NOT_LOADED = "Not in use"
-private let FILTER_TITLE_DISABLED   = "Disabled"
+private let FILTER_TITLE_NOT_LOADED = "Not loaded"
+private let FILTER_TITLE_DISABLED   = "Disabled jobs"
 
 /// Switching back to the app re-scans only if the last scan is at least this old.
 /// (Launch and every removal always re-scan)
 private let REFRESH_MIN_INTERVAL_SECONDS: TimeInterval = 120
 
-/// A pre-defined filter by job state, chosen from the menu beside the search field.
-/// Combined with the search text: a job must match both. Jobs of unknown state show
-/// only under .all (and .disabled, if they are disabled).
+/// A pre-defined filter, chosen from the menu beside the search field: everything, only the
+/// login applications or jobs in one state. Combined with the search text: a row must match
+/// both. Jobs of unknown state show only under .all (and .disabled, if they are disabled).
 enum StateFilter: CaseIterable {
-    case all, running, loaded, notLoaded, disabled
+    case all, loginItems, running, loaded, notLoaded, disabled
+
+    /// The menu draws a separator under these.
+    var endsMenuGroup: Bool { self == .all || self == .loginItems }
 
     var title: String {
         switch self {
-        case .all:       return FILTER_TITLE_ALL
-        case .running:   return FILTER_TITLE_RUNNING
-        case .loaded:    return FILTER_TITLE_LOADED
-        case .notLoaded: return FILTER_TITLE_NOT_LOADED
-        case .disabled:  return FILTER_TITLE_DISABLED
+        case .all:        return FILTER_TITLE_ALL
+        case .loginItems: return FILTER_TITLE_LOGIN
+        case .running:    return FILTER_TITLE_RUNNING
+        case .loaded:     return FILTER_TITLE_LOADED
+        case .notLoaded:  return FILTER_TITLE_NOT_LOADED
+        case .disabled:   return FILTER_TITLE_DISABLED
         }
     }
 
     func matches(_ item: LaunchItem) -> Bool {
         switch self {
-        case .all:       return true
-        case .running:   if case .running = item.state { return true } else { return false }
-        case .loaded:    return item.state == .loaded
-        case .notLoaded: return item.state == .notLoaded
-        case .disabled:  return item.isDisabled
+        case .all:        return true
+        case .loginItems: return false   // not a job state: no job matches
+        case .running:    if case .running = item.state { return true } else { return false }
+        case .loaded:     return item.state == .loaded
+        case .notLoaded:  return item.state == .notLoaded
+        case .disabled:   return item.isDisabled
         }
     }
 }
@@ -77,8 +87,12 @@ final class Store: ObservableObject {
     @Published private(set) var loginLoaded = false
     @Published private(set) var loginError: String?
 
-    /// false: the login list comes from the native API. true: from AppleScript (menu choice, not saved).
-    @Published var useScriptLoginItems = LOGIN_USE_SCRIPT_BY_DEFAULT { didSet { switchLoginSource() } }
+    /// false: the login list comes from the native API. true: from AppleScript (menu choice, saved).
+    @Published var useScriptLoginItems = UserDefaults.standard.object(forKey: LOGIN_USE_SCRIPT_KEY) as? Bool
+        ?? LOGIN_USE_SCRIPT_BY_DEFAULT { didSet {
+            UserDefaults.standard.set(useScriptLoginItems, forKey: LOGIN_USE_SCRIPT_KEY)
+            switchLoginSource() }
+    }
     private var loginSource: LoginItemSource { LoginItems.source(useScript: useScriptLoginItems) }
 
     /// One queue per source, so an AppleScript call still waiting for an answer never holds up the API.
@@ -152,8 +166,10 @@ final class Store: ObservableObject {
                              || ($0.label?.localizedCaseInsensitiveContains(term) ?? false) }
     }
 
-    /// Login apps have no launchd state, so their section shows only under "All jobs".
-    var showsLoginSection: Bool { stateFilter == .all }
+    /// Login apps have no launchd state, so their section shows only under "All entries"
+    /// and "Login items"; the latter hides the job sections.
+    var showsLoginSection: Bool { stateFilter == .all || stateFilter == .loginItems }
+    var showsJobSections: Bool { stateFilter != .loginItems }
 
     var visibleLoginItems: [LoginItem] {
         guard showsLoginSection else { return [] }

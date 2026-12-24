@@ -7,8 +7,8 @@ private let LOGIN_ID_PREFIX = "login:"   // keeps tick ids apart from the plist 
 
 /// An app anywhere else is marked with a warning (each ends with "/").
 private let LOGIN_NORMAL_FOLDERS = ["/Applications/", "/System/Applications/", NSHomeDirectory() + "/Applications/"]
-private let WARN_LOGIN_MISSING = "The application no longer exists."
-private let WARN_LOGIN_LOCATION = "The application sits outside the typical Applications folders."
+private let WARN_LOGIN_MISSING = "This application no longer exists."
+private let WARN_LOGIN_LOCATION = "This application sits outside the typical Applications folders."
 
 // The "Open at Login" list of System Settings can be reached in two ways (see LoginItemSource):
 // the old LSSharedFileList API (default) and AppleScript through System Events (alternative).

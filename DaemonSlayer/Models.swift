@@ -30,8 +30,8 @@ private let HIDDEN_FILE_PREFIX = "."
 private let ABSOLUTE_PATH_PREFIX = "/"
 
 private let STATE_TEXT_RUNNING_FORMAT = "Running (PID %@)"
-private let STATE_TEXT_LOADED = "Loaded, not running"
-private let STATE_TEXT_NOT_LOADED = "Not in use"
+private let STATE_TEXT_LOADED = "Loaded; not running"
+private let STATE_TEXT_NOT_LOADED = "Not loaded"
 private let STATE_TEXT_UNKNOWN = "Unknown"
 
 // Problems shown both as the row's ⚠ tooltip and in the ⓘ popover

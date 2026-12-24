@@ -13,14 +13,14 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 
 ## What it does
 - The first launch opens the window centred on the screen under the mouse pointer. After that it reopens where the user left it, within fixed min/max size limits.
-- Keyboard: Return or Escape quits (refused while a removal runs). If an ⓘ details bubble is open, the first Escape closes it; with text in the search field, Escape clears it instead. With a state filter chosen, the next Escape resets it to *All jobs*. ⌘R refreshes the list. Return does nothing while a search is typed. Page Up, Page Down, Home and End scroll the list without clicking into it first (Home and End move the cursor only while the search field has text).
+- Keyboard: Return or Escape quits (refused while a removal runs). If an ⓘ details bubble is open, the first Escape closes it; with text in the search field, Escape clears it instead. With a state filter chosen, the next Escape resets it to *All entries*. ⌘R refreshes the list. Return does nothing while a search is typed. Page Up, Page Down, Home and End scroll the list without clicking into it first (Home and End move the cursor only while the search field has text).
 - The search field has the keyboard focus when the application starts, so typing searches at once.
 - **Search** (the field under the title bar) filters all sections at once by file name or label (login applications by name). A collapsed section with matches opens by itself. A section's select-all box ticks only the matching rows.
-- **State filter:** the button left of the search field (filter icon and the current choice) shows only jobs in one state: *All jobs*, *Running*, *Loaded (idle)*, *Not in use* or *Disabled* (a checkmark marks the active choice). It works together with the search text: a job must match both. A job whose state is unknown shows under *All jobs* only (and under *Disabled* if it is disabled). The choices are the `FILTER_TITLE_…` constants and the `StateFilter` enum in `Store.swift`. Ticked jobs stay ticked when a filter hides them, and Remove still acts on every ticked job (its confirmation lists all of them).
+- **State filter:** the button left of the search field (filter icon and the current choice) shows *All entries*, only the *Login items* (the Login Applications section) or only jobs in one state: *Running jobs*, *Loaded (idle)*, *Not loaded* or *Disabled jobs* (a checkmark marks the active choice). It works together with the search text: a row must match both. A disabled job is normally not loaded too, so it shows under both *Not loaded* and *Disabled jobs*. A job whose state is unknown shows under *All entries* only (and under *Disabled jobs* if it is disabled). The choices are the `FILTER_TITLE_…` constants and the `StateFilter` enum in `Store.swift`. Ticked jobs stay ticked when a filter hides them and Remove still acts on every ticked job (its confirmation lists all of them).
 - **Refresh:** the circular arrow to the right of the search field and **Daemon Slayer → Refresh List Contents** (⌘R) read everything again. Both are greyed while the application is busy.
 - The list is scanned at launch and after every Remove. Switching back to the application re-scans only if the list is more than 120 seconds old (`REFRESH_MIN_INTERVAL_SECONDS` in `Store.swift`).
 - Shows **Login Applications** first (see below), then three job sections: `~/Library/LaunchAgents`, `/Library/LaunchAgents` and `/Library/LaunchDaemons`.
-- The dot on each row shows the job's state: green = running, yellow = loaded but idle, grey = not in use (launchd has not loaded it: disabled, stopped, added since login or unusable).
+- The dot on each row shows the job's state: green = running, yellow = loaded but idle, grey = not loaded (launchd has not loaded it: disabled, stopped, added since login or unusable).
   - ⚠️ means something is wrong with the job: no Label, no program or a missing executable (most likely a leftover from an uninstalled app). Hover over it for the reason. A red ⛔ means the .plist can't be read at all.
   - 🚫 in red means the job is disabled in launchd (`launchctl disable` or System Settings → Login Items): it won't load until enabled again.
   - 🔒 marks `com.apple.*` jobs whose executable is really signed by Apple: they are protected and can't be selected. A `com.apple.*` name whose executable is *not* signed by Apple gets a ⚠ instead and can be removed (malware often borrows Apple's naming).
@@ -31,17 +31,17 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 - **Daemon Slayer → Show Login Items** (⇧⌘L), in the application menu, opens System Settings → General → Login Items on macOS 13+, where background items can be switched off. On macOS 11–12 it opens Users & Groups, whose Login Items tab lists only apps.
 - **Right-click a job → Enable / Disable** (one job at a time; the .plist stays where it is):
   - **Disable** stops the job now (`launchctl bootout`) and keeps it from starting again at login or restart (`launchctl disable`, which launchd remembers).
-  - **Enable** reverses that and loads the job now from its .plist (`launchctl enable` + `bootstrap`), exactly as at login: a job with RunAtLoad or KeepAlive starts at once, a job with a trigger (schedule, watched path…) waits for it. Also offered for a job that is simply not in use.
+  - **Enable** reverses that and loads the job now from its .plist (`launchctl enable` + `bootstrap`), exactly as at login: a job with RunAtLoad or KeepAlive starts at once, a job with a trigger (schedule, watched path…) waits for it. Also offered for a job that is simply not loaded.
   - Agents need no password. System Daemons use the same administrator password dialog as Remove. The list re-scans afterwards and launchd is asked whether the change really took effect.
   - Jobs that can never be changed show two greyed lines instead: "Cannot change status:" and the reason (no Label, unreadable .plist or Apple job). On a protected Apple-named job that runs an interpreter, an **Unlock job** entry follows them (see above).
   - On macOS 13+, jobs that an application registered as a Login Item are also controlled by its switch in System Settings → Login Items, which can override this.
 - **Login Applications** is the *Open at Login* list of System Settings → General → Login Items & Extensions sorted by name:
   - Each row can only be ticked and removed (there is no right-click menu). Removing takes the application off the list: the application itself stays installed and nothing goes to the Trash. To add it again, use System Settings.
   - ⚠️ means the application no longer exists or sits outside `/Applications`, `/System/Applications` and `~/Applications` (`LOGIN_NORMAL_FOLDERS` in `LoginItems.swift`). The ⓘ button shows the name, path, "start hidden" setting, version, bundle ID and code signature. A broken signature shows only there.
-  - The section has no launchd state, so it is hidden while a state filter is chosen.
+  - The section has no launchd state, so it is hidden while a job state filter is chosen. The *Login items* filter shows it alone.
   - **Two ways to read and remove** (`LoginItems.swift`), either one or the other:
     - The native `LSSharedFileList` API is the default. It is fast and needs no permission. Apple has marked it "no longer supported" since macOS 10.11, yet it works on macOS 14 and 26.
-    - **Daemon Slayer → Use AppleScript for Login Items** (a tick item) switches to AppleScript through System Events. macOS asks once for permission (System Settings → Privacy & Security → Automation). The choice is not saved; `LOGIN_USE_SCRIPT_BY_DEFAULT` in `Store.swift` sets the way used at launch. `tccutil reset AppleEvents org.mackonsti.daemonslayer.app` resets the permission for testing.
+    - **Daemon Slayer → Use AppleScript for Login Items** (a tick item) switches to AppleScript through System Events. macOS asks once for permission (System Settings → Privacy & Security → Automation). The choice is saved; `LOGIN_USE_SCRIPT_BY_DEFAULT` in `Store.swift` applies until one is made. `tccutil reset AppleEvents org.mackonsti.daemonslayer.app` resets the permission for testing.
   - After a removal the list is read again and every entry still listed is reported.
 - **Remove** unloads each selected job (`launchctl bootout`) and moves its .plist to the Trash.
   - Items under `/Library` need one administrator password prompt for each Remove.
@@ -72,12 +72,12 @@ The UUID folder normally exists for a few seconds only. A file stays in it only 
 ## Resetting the app's settings and permissions
 For testing or to start over. Quit Daemon Slayer first; neither command needs `sudo`.
 
-Forget the saved window positions and sizes (the main and Help windows), the only settings the application keeps:
+To forget the saved settings: the window positions and sizes (main and Help windows) and the chosen way of reading the login list:
 ```
 defaults delete org.mackonsti.daemonslayer.app
 ```
 
-Forget the Automation permission (System Events), so that macOS asks again the next time the AppleScript way of reading the login list is used:
+To forget the Automation permission (System Events), so that macOS asks again the next time the AppleScript way of reading the login list is used:
 ```
 tccutil reset AppleEvents org.mackonsti.daemonslayer.app
 ```
