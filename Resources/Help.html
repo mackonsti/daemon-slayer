@@ -89,6 +89,7 @@
   <li>There is nothing to enable or disable here, so the rows have no right-click menu. The section is hidden while a job state filter is on. Choose <em>Login items</em> in the filter to see it alone.</li>
 </ul>
 <p>If the section shows a problem, or shows nothing while System Settings lists applications, choose <strong>Daemon Slayer → Use AppleScript for Login Items</strong>. The application then reads the list another way and macOS asks once whether it may control <em>System Events</em>. The application remembers the choice.</p>
+<div class="callout">On macOS 11–12, System Settings is called <em>System Preferences</em>: the login list is under Users &amp; Groups → Login Items and the permissions are under Security &amp; Privacy → Privacy.</div>
 </section>
 
 <section id="background">
@@ -126,7 +127,7 @@
   <tr><td>🔒</td><td>An Apple system job whose program is really signed by Apple. It is protected: it can't be ticked, removed, enabled or disabled.</td></tr>
   <tr><td>🔒 + ⚠️</td><td>An Apple-named job whose program is a script interpreter (see below). Still protected, but worth a closer look; it can be unlocked.</td></tr>
   <tr><td>🔓</td><td>A job you unlocked. It can be ticked, removed, enabled and disabled until you quit the app.</td></tr>
-  <tr><td>⚠️ (orange)</td><td>Something is wrong: no <code>Label</code>, no program, a missing program (often left over from an uninstalled app) or a fake Apple job (see below). Hover to read why.</td></tr>
+  <tr><td>⚠️ (orange)</td><td>Something is wrong: no <code>Label</code>, no program, a missing program (often left over from an uninstalled app), a fake Apple job (see below) or a <code>Label</code> that another file's loaded job is already using (see <a href="#disable">Enable and Disable</a>). Hover to read why.</td></tr>
   <tr><td>⛔ (red)</td><td>The file can't be read at all: damaged, not an ordinary file or far too large for a plist.</td></tr>
   <tr><td>🚫 (red)</td><td>Disabled in macOS (for example by this application or in System Settings → Login Items). It will not load until enabled again.</td></tr>
   <tr><td><svg class="eye"><use href="#eye-slash"/></svg> (red)</td><td>A hidden .plist file (see below).</td></tr>
@@ -163,7 +164,9 @@
   <li><strong>Disable</strong> stops the job now and keeps it from starting again at login or restart.</li>
   <li><strong>Enable</strong> reverses that and loads the job now, exactly as at login. A job that is meant to run all the time or at load starts at once; a job with a trigger (a schedule, a watched folder…) waits for it. It is also offered for a job that is simply "not loaded".</li>
 </ul>
-<p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the application asks macOS whether the change really happened and tells you if it didn't. Jobs that can never be changed (no <code>Label</code>, unreadable plist, Apple job) show two greyed lines saying why.</p>
+<p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the application asks macOS whether the change really happened and tells you if it didn't. Jobs that can't be changed (no <code>Label</code>, unreadable plist, Apple job, <code>Label</code> already used by another file) show two greyed lines saying why.</p>
+<h3>Two files with the same Label</h3>
+<p>macOS knows a job by its <code>Label</code>, not by its file name, and loads only one job per Label. If two files carry the same one, the file whose job is loaded behaves as usual. The other shows as <em>not loaded</em> with a ⚠️ naming the loaded file. It can't be enabled or disabled, because that would act on the other job. It can be removed: only that file goes to the Trash and the loaded job keeps running. Disabling the loaded job disables the Label, so both files then show 🚫. While neither is loaded, there is no warning.</p>
 <div class="callout">On macOS 13 and later, apps can also register their helpers as <em>Login Items</em>. Their switch in System Settings → Login Items can override what you set here. <strong>Daemon Slayer → Show Login Items &amp; Extensions</strong> opens that page (on macOS 11–12 it opens Users &amp; Groups).</div>
 </section>
 
@@ -226,10 +229,11 @@ To remove or change such a job, <strong>right-click it → Unlock job</strong> a
   <tr><td>A job comes back after removal</td><td>Its application installs it again at launch. Uninstall or configure that application instead.</td></tr>
   <tr><td>Login Applications says it is not permitted</td><td>Allow Daemon Slayer to control System Events in System Settings → Privacy &amp; Security → Automation, then press Refresh.</td></tr>
   <tr><td>"System Events did not answer"</td><td>Reply to any macOS permission question, then press Refresh.</td></tr>
+  <tr><td>Enable and Disable are greyed with "Label already used by another file"</td><td>Another file's loaded job has the same <code>Label</code>; hover over the ⚠️ to see which. Remove the file you don't want.</td></tr>
   <tr><td>Analyze Background Items is greyed</td><td>It needs macOS 13 or later. It is also greyed while a removal runs or while the list is already open.</td></tr>
   <tr><td>Background Items says the list could not be read</td><td>Try again. If a macOS update has changed how it reports these items, check for a newer version of Daemon Slayer.</td></tr>
   <tr><td>Cannot quit</td><td>A removal or an Enable/Disable is still running; try again in a moment. If a password dialog for Background Items is open, answer it or press Cancel.</td></tr>
-  <tr><td>macOS blocks the first launch</td><td>Builds from GitHub are not notarized: open the application once through System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</td></tr>
+  <tr><td>macOS blocks the first launch</td><td>Builds from GitHub are not notarized: open the application once through System Settings → Privacy &amp; Security → <em>Open Anyway</em> (on macOS 11–12: System Preferences → Security &amp; Privacy → General).</td></tr>
 </table>
 </section>
 

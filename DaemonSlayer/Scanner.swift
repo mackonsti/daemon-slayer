@@ -37,8 +37,9 @@ private let PARSE_ERROR_CODE_NOT_DICTIONARY = 1
 
 private let LAUNCHCTL_PRINT = "print"
 private let LAUNCHCTL_TIMEOUT_SECONDS: TimeInterval = 5
-private let LAUNCHCTL_SERVICE_PATH_FORMAT = "%@/%@"  // domain/label
+private let LAUNCHCTL_SERVICE_PATH_FORMAT = "%@/%@"   // domain/label
 private let LAUNCHCTL_KEY_PID = "pid"
+private let LAUNCHCTL_KEY_PATH = "path"   // the file that the job was loaded from
 
 /// `launchctl print-disabled <domain>` lists overrides as: "<label>" => disabled|enabled
 /// (macOS 11 writes true|false instead).
@@ -85,10 +86,11 @@ enum Scanner {
         // Query launchd concurrently; one `launchctl print` per job.
         let snapshot = items
         var states = [RuntimeState](repeating: .unknown, count: items.count)
+        var owners = [String?](repeating: nil, count: items.count)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: snapshot.count) { i in
-            let state = runtimeState(for: snapshot[i])
-            lock.lock(); states[i] = state; lock.unlock()
+            let (state, owner) = runtimeState(for: snapshot[i])
+            lock.lock(); states[i] = state; owners[i] = owner; lock.unlock()
         }
         // One call per scan lists every job switched off with `launchctl disable`
         // (also what System Settings › Login Items does on macOS 13+).
@@ -107,6 +109,7 @@ enum Scanner {
         for i in items.indices {
             items[i].isAppleImpostor = impostors[i]
             items[i].state = states[i]
+            items[i].labelOwner = owners[i]
             items[i].isDisabled = items[i].label.map(disabled.contains) ?? false
             items[i].binaryMissing = LaunchItem.isProgramMissing(items[i].program)
         }
@@ -202,19 +205,37 @@ enum Scanner {
                    parseError: nil)
     }
 
-    static func runtimeState(for item: LaunchItem) -> RuntimeState {
+    /// The state of this file's job, plus the other file that holds its Label, if one does
+    /// (this file's job is then not loaded, whatever launchd says about the Label).
+    static func runtimeState(for item: LaunchItem) -> (RuntimeState, labelOwner: String?) {
         // A plist without a Label (e.g. an empty <dict/> stub) can never be loaded by launchd.
-        guard let label = item.label else { return item.parseError == nil ? .notLoaded : .unknown }
+        guard let label = item.label else { return (item.parseError == nil ? .notLoaded : .unknown, nil) }
         let r = printService(label: label, domain: item.category.launchDomain)
-        guard r.status == 0 else { return .notLoaded }
-        if let pid = value(of: LAUNCHCTL_KEY_PID, in: r.stdout).flatMap(Int.init) { return .running(pid: pid) }
-        return .loaded
+        guard r.status == 0 else { return (.notLoaded, nil) }
+        if let other = otherFile(than: item.url, in: r.stdout) { return (.notLoaded, other) }
+        if let pid = value(of: LAUNCHCTL_KEY_PID, in: r.stdout).flatMap(Int.init) { return (.running(pid: pid), nil) }
+        return (.loaded, nil)
+    }
+
+    /// The other file launchd loaded this item's Label from, or nil: the Label is free,
+    /// or its job comes from this very file. Ask before the file is moved away.
+    static func labelOwner(of item: LaunchItem) -> String? {
+        guard let label = item.label else { return nil }
+        let r = printService(label: label, domain: item.category.launchDomain)
+        return r.status == 0 ? otherFile(than: item.url, in: r.stdout) : nil
+    }
+
+    /// The "path" of a `launchctl print` output, if it is not `file` (links followed on both sides).
+    static func otherFile(than file: URL, in printOutput: String) -> String? {
+        guard let path = value(of: LAUNCHCTL_KEY_PATH, in: printOutput) else { return nil }
+        func resolved(_ url: URL) -> String { url.resolvingSymlinksInPath().path.lowercased() }
+        return resolved(URL(fileURLWithPath: path)) == resolved(file) ? nil : path
     }
 
     /// `launchctl print <domain>/<label>` — works unprivileged, even for the system domain.
     static func printService(label: String, domain: String) -> Shell.Result {
         Shell.run(TOOL_LAUNCHCTL, [LAUNCHCTL_PRINT, String(format: LAUNCHCTL_SERVICE_PATH_FORMAT, domain, label)],
-                  timeout: LAUNCHCTL_TIMEOUT_SECONDS)
+                                                          timeout: LAUNCHCTL_TIMEOUT_SECONDS)
     }
 
     /// Labels launchd keeps disabled in this domain (they will not load until enabled again).

@@ -63,6 +63,7 @@ private let MENU_CANNOT_CHANGE = "Cannot change status:"
 private let MENU_REASON_NO_LABEL = "Entry has no \"Label\" key"
 private let MENU_REASON_UNREADABLE = "Plist cannot be read"
 private let MENU_REASON_APPLE = "Apple system job"
+private let MENU_REASON_LABEL_ELSEWHERE = "Label already used by another file"
 private let HELP_DISABLED = "Disabled in launchd: it will not load until enabled again (launchctl enable or System Settings → Login Items)"
 private let HELP_INFO = "Show details"
 private let HELP_PROTECTED = "Apple system job — protected"
@@ -134,7 +135,7 @@ private let INFO_SPINNER_DELAY_SECONDS: TimeInterval = 0.150
 private let INFO_WIDTH: CGFloat = 460
 private let INFO_PADDING: CGFloat = 14
 private let INFO_SPACING: CGFloat = 8
-private let INFO_KEY_COLUMN_WIDTH: CGFloat = 110
+private let INFO_KEY_PADDING: CGFloat = 20   // added to the longest label's width
 private let BUTTON_REVEAL = "Reveal in Finder"
 
 // Issues sheet
@@ -565,6 +566,7 @@ struct ItemRow: View {
         if item.parseError != nil { return MENU_REASON_UNREADABLE }
         if item.label == nil { return MENU_REASON_NO_LABEL }
         if item.isProtected { return MENU_REASON_APPLE }
+        if item.labelOwner != nil { return MENU_REASON_LABEL_ELSEWHERE }
         return nil
     }
 }
@@ -635,10 +637,20 @@ final class InfoModel: ObservableObject {
     }
 }
 
+/// Width of the label column of a ⓘ bubble: its longest label, in the callout font the labels
+/// are drawn with, plus `padding`. Shared with the background items bubble (BackgroundItems.swift).
+func infoLabelWidth(_ labels: [String], padding: CGFloat) -> CGFloat {
+    let font = NSFont.preferredFont(forTextStyle: .callout)
+    let widest = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+    return widest.rounded(.up) + padding
+}
+
 struct InfoView: View {
     let title: String
     let url: URL?   // what "Reveal in Finder" shows; nil if unknown
     let details: ItemDetails
+
+    private var labelWidth: CGFloat { infoLabelWidth(details.rows.map(\.0), padding: INFO_KEY_PADDING) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: INFO_SPACING) {
@@ -654,7 +666,7 @@ struct InfoView: View {
             ForEach(Array(details.rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: INFO_SPACING) {
                     Text(row.0).foregroundColor(.secondary)
-                        .frame(width: INFO_KEY_COLUMN_WIDTH, alignment: .trailing)
+                        .frame(width: labelWidth, alignment: .trailing)
                     Text(row.1)
                         .textSelectionIfAvailable()
                         .fixedSize(horizontal: false, vertical: true)

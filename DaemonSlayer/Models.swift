@@ -35,10 +35,11 @@ private let STATE_TEXT_NOT_LOADED = "Not loaded"
 private let STATE_TEXT_UNKNOWN = "Unknown"
 
 // Problems shown both as the row's ⚠ tooltip and in the ⓘ popover
-private let WARN_NO_LABEL = "No \"Label\" key: launchd cannot load this file\n(empty or neutralised stub plist)."
-private let WARN_NO_PROGRAM = "No \"Program\" / \"ProgramArguments\" key found."
+private let WARN_NO_LABEL = "No \"Label\" key found: launchd cannot load this file\n(empty or neutralised stub plist)."
+private let WARN_NO_PROGRAM = "No \"Program\" or \"ProgramArguments\" key found."
 private let WARN_MISSING_BINARY = "Executable not found — likely left over\nfrom an uninstalled application?"
 private let WARN_APPLE_INTERPRETER = "Apple-named job that runs a script interpreter:\nwhat it really runs cannot be verified."
+private let WARN_LABEL_ELSEWHERE_FORMAT = "This same Label is used by another loaded job:\n%@"
 private let WARN_APPLE_IMPOSTOR = "Claims to be an Apple job (\"com.apple.*\"),\nbut its executable is not signed by Apple."
 
 // Problems found while reading the plist file (also shown in the ⓘ popover; used by Scanner.swift)
@@ -127,6 +128,10 @@ struct LaunchItem: Identifiable {
     /// Switched off in launchd (`launchctl disable`, or System Settings › Login Items).
     var isDisabled = false
 
+    /// Set by the scanner: launchd loaded this Label from another file (its path),
+    /// so the job launchd knows under this name is not this one.
+    var labelOwner: String?
+
     var fileName: String { url.lastPathComponent }
 
     /// Name starts with a dot: hidden in Finder, yet still loaded by launchd.
@@ -185,6 +190,7 @@ struct LaunchItem: Identifiable {
         if program == nil { w.append(WARN_NO_PROGRAM) } else if binaryMissing { w.append(WARN_MISSING_BINARY) }
         if isAppleImpostor { w.append(WARN_APPLE_IMPOSTOR) }
         if canBeUnlocked { w.append(WARN_APPLE_INTERPRETER) }
+        if let owner = labelOwner { w.append(String(format: WARN_LABEL_ELSEWHERE_FORMAT, owner)) }
         return w
     }
 }

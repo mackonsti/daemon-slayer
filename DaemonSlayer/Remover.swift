@@ -95,9 +95,11 @@ enum Remover {
             switch item.category {
             case .userAgents:
                 // Trash first, then unload by label: if the file cannot be trashed, nothing changes.
+                // Another file's job under the same Label is left alone.
+                let unload = Scanner.labelOwner(of: item) == nil
                 do {
                     try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
-                    if let u = unloadAsUser(item) {
+                    if unload, let u = unloadAsUser(item) {
                         issues.append(.init(path: item.url.path, reason: u + MSG_TRASHED_STOPS_AT_LOGOUT, partial: true))
                     }
                 } catch {
@@ -170,7 +172,9 @@ enum Remover {
             return items.map { .init(path: $0.url.path, reason: msg, partial: false) }
         }
 
-        let (script, staged) = adminScript(for: items, staging: staging)
+        // Asked while the files are still in place: these Labels belong to other files' jobs.
+        let keepLoaded = Set(items.filter { Scanner.labelOwner(of: $0) != nil }.map(\.id))
+        let (script, staged) = adminScript(for: items, staging: staging, keepLoaded: keepLoaded)
         let prompt = String(format: ADMIN_PROMPT_FORMAT, APP_NAME, String(items.count),
                             items.count == ADMIN_PROMPT_SINGULAR_COUNT ? "" : ADMIN_PROMPT_PLURAL_SUFFIX)
         let r = Shell.runAsAdmin(script, prompt: prompt)
@@ -202,7 +206,7 @@ enum Remover {
                     unloadProblem = String(format: MSG_UNLOAD_FAILED_FORMAT, msg)
                 }
             case .systemAgents:
-                unloadProblem = unloadAsUser(item)
+                if !keepLoaded.contains(item.id) { unloadProblem = unloadAsUser(item) }
             case .userAgents:
                 break
             }
@@ -284,7 +288,8 @@ enum Remover {
     /// The root shell script for a batch, and where each plist will be staged.
     /// Every path and label is single-quoted; the script never stops early and always
     /// exits 0, reporting each step on its own line instead.
-    static func adminScript(for items: [LaunchItem], staging: URL) -> (script: String, staged: [URL]) {
+    static func adminScript(for items: [LaunchItem], staging: URL,
+                            keepLoaded: Set<String> = []) -> (script: String, staged: [URL]) {
         let owner = String(format: OWNER_FORMAT, String(getuid()), String(getgid()))
         var staged: [URL] = []
         var lines = [SCRIPT_PATH_EXPORT]
@@ -295,7 +300,7 @@ enum Remover {
                             Shell.quote(item.url.path), Shell.quote(dest.path), owner, Shell.quote(dest.path))
             lines.append(report(mv, index: i, step: REPORT_STEP_MOVE))
             // Daemons are unloaded by label, after the move. No label → launchd cannot have loaded it.
-            if item.category == .systemDaemons, let label = item.label {
+            if item.category == .systemDaemons, !keepLoaded.contains(item.id), let label = item.label {
                 let target = String(format: SERVICE_TARGET_FORMAT, LAUNCH_DOMAIN_SYSTEM, label)
                 let cmd = [TOOL_LAUNCHCTL, LAUNCHCTL_BOOTOUT, target].map(Shell.quote).joined(separator: SCRIPT_ARG_SEPARATOR)
                 lines.append(report(String(format: SCRIPT_IF_STAGED_FORMAT, Shell.quote(dest.path),

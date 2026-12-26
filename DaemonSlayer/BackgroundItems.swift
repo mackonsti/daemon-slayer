@@ -184,7 +184,8 @@ struct BackgroundRow: Identifiable {
         let shared = items.filter { $0.uid == ALL_USERS_UID }.count
         if shared == 0 { return count }
         let forAll = shared == 1 ? SUBTITLE_ONE_FOR_ALL : String(format: SUBTITLE_FOR_ALL_FORMAT, String(shared))
-        return String(format: SUBTITLE_JOIN_FORMAT, count, forAll)
+        // When every item is shared, the count alone would only be repeated.
+        return shared == items.count ? forAll : String(format: SUBTITLE_JOIN_FORMAT, count, forAll)
     }
 
     /// The item's file. A path inside an application is completed with the owner's location.
@@ -584,11 +585,7 @@ private struct BackgroundBubble: View {
     }
 
     /// The label column is as wide as this bubble's longest label, in the font it is drawn with.
-    private var labelWidth: CGFloat {
-        let font = NSFont.preferredFont(forTextStyle: .callout)
-        let widest = groups.joined().map { ($0.0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return widest.rounded(.up) + ITEMS_INFO_KEY_PADDING
-    }
+    private var labelWidth: CGFloat { infoLabelWidth(groups.joined().map(\.0), padding: ITEMS_INFO_KEY_PADDING) }
 
     /// Selectable (to copy a path) where macOS allows it.
     @ViewBuilder private func value(_ text: String) -> some View {

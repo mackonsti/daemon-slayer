@@ -25,13 +25,14 @@ private let ADMIN_PROMPT_ENABLE_FORMAT  = "%@ needs your administrator password 
 private let ADMIN_PROMPT_DISABLE_FORMAT = "%@ needs your administrator password to disable the entry: %@."  // app name, label
 
 // Messages shown to the user
-private let MSG_NO_LABEL                  = "No \"Label\" key: launchd cannot enable or disable this job."
+private let MSG_NO_LABEL                  = "No \"Label\" key found: launchd cannot enable or disable this job."
 private let MSG_ADMIN_CANCELLED           = "Cancelled at the administrator password prompt. Nothing was changed."
 private let MSG_ADMIN_FAILED_FORMAT       = "Administrator step failed: %@"
 private let MSG_ENABLE_FAILED             = "Could not enable this job: launchd still lists it as disabled."
 private let MSG_DISABLE_FAILED            = "Could not disable this job: launchd does not list it as disabled."
 private let MSG_ENABLED_NOT_LOADED_FORMAT = "Enabled (it will load at the next login/restart) but it could not be started now%@."
 private let MSG_DISABLED_STILL_RUNNING    = "Disabled (it will not start at the next login/restart) but it could not be stopped now."
+private let MSG_OTHER_FILE_FORMAT         = "System launchd works by Label and the job loaded under this one comes from another file: %@"
 private let MSG_DETAIL_FORMAT             = ": %@"
 
 /// Enables or disables one job in launchd. The plist itself is never touched.
@@ -48,6 +49,10 @@ enum JobControl {
         }
         if let problem = Remover.validate(item) { return issue(problem) }
         guard let label = item.label else { return issue(MSG_NO_LABEL) }
+
+        // launchctl acts on the Label, so it would hit the other file's job. The menu already greys
+        // this out; this covers a file that lost its Label to another one since the last scan.
+        if let other = Scanner.labelOwner(of: item) { return issue(String(format: MSG_OTHER_FILE_FORMAT, other)) }
 
         let domain = item.category.launchDomain
         let target = String(format: SERVICE_TARGET_FORMAT, domain, label)

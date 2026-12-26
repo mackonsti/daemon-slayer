@@ -103,7 +103,9 @@ enum Inspector {
 
         // --- launchd runtime
         d.rows.append((ROW_DOMAIN, item.category.launchDomain))
-        if let label = item.label {
+        if item.labelOwner != nil {   // launchd's facts under this Label are about the other file
+            d.rows.append((ROW_STATE, VALUE_NOT_LOADED))
+        } else if let label = item.label {
             let r = Scanner.printService(label: label, domain: item.category.launchDomain)
             if r.status == 0 {
                 d.rows.append((ROW_STATE, Scanner.value(of: LAUNCHCTL_KEY_STATE, in: r.stdout) ?? item.state.description))
