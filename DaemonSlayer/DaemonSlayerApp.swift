@@ -32,13 +32,15 @@ private let KEY_CODE_KEYPAD_ENTER: UInt16 = 76
 /// Page Up/Down keep this much of the previous page visible, for orientation.
 private let PAGE_SCROLL_OVERLAP: CGFloat = 24
 
+private let KEY_BACKGROUND_ITEMS = "b"   // ⌘B
 private let KEY_HIDE = "h"
 private let KEY_LOGIN_ITEMS = "l"   // with Shift: ⇧⌘L
 private let KEY_NONE = ""
 private let KEY_QUIT = "q"
 private let KEY_REFRESH = "r"   // ⌘R
-private let MENU_ALTERNATIVE_ITEMS = "Use AppleScript for Login Items"
 private let MENU_ABOUT_FORMAT = "About %@"
+private let MENU_ALTERNATIVE_ITEMS = "Use AppleScript for Login Items"
+private let MENU_ANALYZE_BACKGROUND = "Analyze Background Items"
 private let MENU_HELP = "Help"
 private let MENU_HELP_ITEM_FORMAT = "%@ Help"
 private let MENU_HIDE_FORMAT = "Hide %@"
@@ -47,7 +49,9 @@ private let MENU_QUIT_FORMAT = "Quit %@"
 private let MENU_REFRESH = "Refresh List Contents"
 private let MENU_SERVICES = "Services"
 private let MENU_SHOW_ALL = "Show All"
-private let MENU_SHOW_LOGIN_ITEMS = "Show Login Items"
+
+private let MENU_SHOW_LOGIN_ITEMS = "Show System Login Items"  // macOS 14 and earlier
+private let MENU_SHOW_LOGIN_ITEMS_15 = "Show Login Items & Extensions"  // macOS 15 and later
 
 /// macOS 11–12: System Preferences › Users & Groups (Login Items is a tab there).
 private let USERS_GROUPS_PANE_URL = "x-apple.systempreferences:com.apple.preferences.users"
@@ -139,13 +143,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Every way of quitting (Close, Escape, Return, ⌘Q, the menu) ends up here: refused
     /// while a removal runs, so it can never be cut off halfway.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !store.isModifying else { NSSound.beep(); return .terminateCancel }
+        guard !mustNotQuit else { NSSound.beep(); return .terminateCancel }
         return .terminateNow
     }
 
     /// The red close button is blocked the same way.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard !store.isModifying else { NSSound.beep(); return false }
+        guard !mustNotQuit else { NSSound.beep(); return false }
         return true
     }
 
@@ -275,11 +279,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Switches the login list between the native API (unticked) and AppleScript (ticked).
     @objc private func toggleLoginSource(_ sender: Any?) { store.useScriptLoginItems.toggle() }
 
+    @objc private func analyzeBackgroundItems(_ sender: Any?) {
+        BackgroundItemsSheet.show(over: window, store: store)
+    }
+
+    @objc private func quit(_ sender: Any?) { NSApp.terminate(sender) }
+
+    /// While jobs are being changed or the background items password dialog waits for an answer.
+    private var mustNotQuit: Bool { store.isModifying || BackgroundItemsSheet.isReading }
+
     /// Ticks the login-list choice and greys it and "Refresh List Contents" while
     /// the app is busy or a dialog or sheet is open.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(toggleLoginSource(_:)): menuItem.state = store.useScriptLoginItems ? .on : .off
+        case #selector(analyzeBackgroundItems(_:)):   // the dump exists from macOS 13 onwards
+            guard #available(macOS 13.0, *) else { return false }
+            // Not while a removal may be asking for the password, nor while this list still is.
+            return !store.isModifying && !BackgroundItemsSheet.isReading && window.attachedSheet == nil && NSApp.modalWindow == nil
+        case #selector(quit(_:)):              return !mustNotQuit
         case #selector(refreshList(_:)):       break
         default:                               return true
         }
@@ -300,7 +318,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                            action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
 
-        let loginItems = appMenu.addItem(withTitle: MENU_SHOW_LOGIN_ITEMS,
+        let loginTitle: String
+        if #available(macOS 15.0, *) { loginTitle = MENU_SHOW_LOGIN_ITEMS_15 } else { loginTitle = MENU_SHOW_LOGIN_ITEMS }
+        let loginItems = appMenu.addItem(withTitle: loginTitle,
                                             action: #selector(openLoginItems(_:)), keyEquivalent: KEY_LOGIN_ITEMS)
         loginItems.keyEquivalentModifierMask = [.command, .shift]
         loginItems.target = self
@@ -312,6 +332,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let loginSource = appMenu.addItem(withTitle: MENU_ALTERNATIVE_ITEMS,
                                           action: #selector(toggleLoginSource(_:)), keyEquivalent: KEY_NONE)
         loginSource.target = self
+        appMenu.addItem(.separator())
+        let background = appMenu.addItem(withTitle: MENU_ANALYZE_BACKGROUND,
+                                            action: #selector(analyzeBackgroundItems(_:)),
+                                     keyEquivalent: KEY_BACKGROUND_ITEMS)
+        background.target = self
         appMenu.addItem(.separator())
 
         let servicesItem = appMenu.addItem(withTitle: MENU_SERVICES, action: nil, keyEquivalent: KEY_NONE)
@@ -329,8 +354,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                            action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: KEY_NONE)
         appMenu.addItem(.separator())
 
-        appMenu.addItem(withTitle: String(format: MENU_QUIT_FORMAT, name),
-                           action: #selector(NSApplication.terminate(_:)), keyEquivalent: KEY_QUIT)
+        let quitItem = appMenu.addItem(withTitle: String(format: MENU_QUIT_FORMAT, name),
+                                          action: #selector(quit(_:)), keyEquivalent: KEY_QUIT)
+        quitItem.target = self
         appItem.submenu = appMenu
         main.addItem(appItem)
 

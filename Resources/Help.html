@@ -35,6 +35,7 @@
   .green { background:#34c759; } .yellow { background:#ffd60a; } .grey { background:#8e8e93; opacity:.6; }
   .eye { width:1.5em; height:1.5em; vertical-align:-0.34em; }
   .icons td:first-child, .icons th:first-child { white-space:nowrap; width:1%; }
+  .issues th:first-child { width:33%; }   /* "Issue faced" column of Troubleshooting */
   footer { color:var(--muted); border-top:1px solid var(--line); margin-top:36px; padding-top:12px; font-size:13px; }
   @media (max-width:600px) { body { padding:20px 17px 35px; } h1 { font-size:28px; } }
 </style>
@@ -53,6 +54,7 @@
   <ol>
     <li><a href="#sections">The three jobs sections</a></li>
     <li><a href="#login">Login Applications</a></li>
+    <li><a href="#background">Background Items</a></li>
     <li><a href="#window">The window</a></li>
     <li><a href="#reading">Reading the list</a></li>
     <li><a href="#search">Search and keyboard keys</a></li>
@@ -87,6 +89,17 @@
   <li>There is nothing to enable or disable here, so the rows have no right-click menu. The section is hidden while a job state filter is on. Choose <em>Login items</em> in the filter to see it alone.</li>
 </ul>
 <p>If the section shows a problem, or shows nothing while System Settings lists applications, choose <strong>Daemon Slayer → Use AppleScript for Login Items</strong>. The application then reads the list another way and macOS asks once whether it may control <em>System Events</em>. The application remembers the choice.</p>
+</section>
+
+<section id="background">
+<h2>Background Items</h2>
+<p>Choose <strong>Daemon Slayer → Analyze Background Items</strong> (<kbd>⌘B</kbd> on macOS 13 and later) to see what System Settings → General → Login Items &amp; Extensions lists under <em>Allow in the Background</em>. macOS asks for your administrator password each time.</p>
+<ul>
+  <li>Each row is an application or developer with the number of its items or a single item from an unidentified developer. A green dot means <strong>Allowed</strong>; a grey dot with a red 🚫 means <strong>Switched off</strong> in System Settings.</li>
+  <li>The ⓘ button lists every item of the row with its file, program and developer. <strong>Reveal in Finder</strong> shows where it lives.</li>
+  <li>The window is for <strong>information only</strong>. To switch an item on or off, use System Settings. If an item's file is a plist in one of the three job folders, you can also disable or remove it in the main list.</li>
+  <li><strong>Close</strong> or <kbd>Escape</kbd> closes the window (an open ⓘ bubble closes first). While the password dialog is open, answer it or press its Cancel button: until then the window stays and the application can't be quit.</li>
+</ul>
 </section>
 
 <section id="window">
@@ -130,10 +143,11 @@
   <tr><td><kbd>Return</kbd></td><td>Quits (the <em>Close</em> button). Does nothing while you are typing in Search.</td></tr>
   <tr><td><kbd>Page Up</kbd> <kbd>Page Down</kbd> <kbd>Home</kbd> <kbd>End</kbd></td><td>Scroll the list without clicking into it first (Home and End move the cursor instead while Search has text).</td></tr>
   <tr><td><kbd>⌘R</kbd></td><td>Refreshes the list (also <em>Refresh List Contents</em> in the application menu).</td></tr>
-  <tr><td><kbd>⇧⌘L</kbd></td><td>Show Login Items (application menu).</td></tr>
+  <tr><td><kbd>⌘B</kbd></td><td>Analyze Background Items (application menu; macOS 13 and later).</td></tr>
+  <tr><td><kbd>⇧⌘L</kbd></td><td>Show Login Items &amp; Extensions (application menu).</td></tr>
   <tr><td><kbd>⌘?</kbd></td><td>Opens the Help menu; choose <em>Daemon Slayer Help</em> in it.</td></tr>
 </table>
-<p>Quitting is refused while a removal or an Enable/Disable is running, so nothing is ever cut off halfway.</p>
+<p>Quitting is refused while a removal or an Enable/Disable is running, so nothing is ever cut off halfway. It is also refused while Background Items waits for your password.</p>
 </section>
 
 <section id="details">
@@ -150,7 +164,7 @@
   <li><strong>Enable</strong> reverses that and loads the job now, exactly as at login. A job that is meant to run all the time or at load starts at once; a job with a trigger (a schedule, a watched folder…) waits for it. It is also offered for a job that is simply "not loaded".</li>
 </ul>
 <p>Agents in your own folder need no password; the others use the standard macOS administrator dialog. Afterwards the application asks macOS whether the change really happened and tells you if it didn't. Jobs that can never be changed (no <code>Label</code>, unreadable plist, Apple job) show two greyed lines saying why.</p>
-<div class="callout">On macOS 13 and later, apps can also register their helpers as <em>Login Items</em>. Their switch in System Settings → Login Items can override what you set here. <strong>Daemon Slayer → Show Login Items</strong> opens that page (on macOS 11–12 it opens Users &amp; Groups).</div>
+<div class="callout">On macOS 13 and later, apps can also register their helpers as <em>Login Items</em>. Their switch in System Settings → Login Items can override what you set here. <strong>Daemon Slayer → Show Login Items &amp; Extensions</strong> opens that page (on macOS 11–12 it opens Users &amp; Groups).</div>
 </section>
 
 <section id="remove">
@@ -191,7 +205,7 @@ To remove or change such a job, <strong>right-click it → Unlock job</strong> a
   <li>A failed or cancelled removal leaves the job exactly as it was; each item is checked afterwards.</li>
   <li>Removing a job never touches the program it runs, only its launch plist.</li>
   <li>Removing a login application only takes it off the list.</li>
-  <li>The administrator password is asked only for items in <code>/Library</code>, through the standard macOS dialog. Unlocking a job doesn't need it.</li>
+  <li>The administrator password is asked only to change items in <code>/Library</code> and to read the Background Items, always through the standard macOS dialog. Unlocking a job doesn't need it.</li>
 </ul>
 </section>
 
@@ -204,7 +218,7 @@ To remove or change such a job, <strong>right-click it → Unlock job</strong> a
 
 <section id="troubleshooting">
 <h2>Troubleshooting</h2>
-<table>
+<table class="issues">
   <tr><th>Issue faced</th><th>What to do</th></tr>
   <tr><td>The list says "Populating list, please wait…"</td><td>The first scan is still running; it normally takes a fraction of a second.</td></tr>
   <tr><td>"Not removed" or "Warning" after a removal</td><td>Read the reason in the summary. A warning means the file did go to the Trash but its job could not be stopped now; it stops at the next logout or restart.</td></tr>
@@ -212,7 +226,9 @@ To remove or change such a job, <strong>right-click it → Unlock job</strong> a
   <tr><td>A job comes back after removal</td><td>Its application installs it again at launch. Uninstall or configure that application instead.</td></tr>
   <tr><td>Login Applications says it is not permitted</td><td>Allow Daemon Slayer to control System Events in System Settings → Privacy &amp; Security → Automation, then press Refresh.</td></tr>
   <tr><td>"System Events did not answer"</td><td>Reply to any macOS permission question, then press Refresh.</td></tr>
-  <tr><td>Can't quit</td><td>A removal or an Enable/Disable is still running; try again in a moment.</td></tr>
+  <tr><td>Analyze Background Items is greyed</td><td>It needs macOS 13 or later. It is also greyed while a removal runs or while the list is already open.</td></tr>
+  <tr><td>Background Items says the list could not be read</td><td>Try again. If a macOS update has changed how it reports these items, check for a newer version of Daemon Slayer.</td></tr>
+  <tr><td>Cannot quit</td><td>A removal or an Enable/Disable is still running; try again in a moment. If a password dialog for Background Items is open, answer it or press Cancel.</td></tr>
   <tr><td>macOS blocks the first launch</td><td>Builds from GitHub are not notarized: open the application once through System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</td></tr>
 </table>
 </section>

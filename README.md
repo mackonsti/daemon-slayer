@@ -1,6 +1,6 @@
 # Daemon Slayer
 
-A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can unload / remove them in bulk. It is the visual equivalent of the original Terminal script `remove_agents.sh`. It also lists the apps that open at login and can take them off that list.
+A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can unload / remove them in bulk. It is the visual equivalent of the original Terminal script `remove_agents.sh`. It also lists the apps that open at login and can take them off that list. On macOS 13+ it can show the background items that macOS has recorded, for information only.
 
 ## Build
 - **Xcode 15.4 baseline:** open `DaemonSlayer.xcodeproj` and press Run.
@@ -13,7 +13,7 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 
 ## What it does
 - The first launch opens the window centred on the screen under the mouse pointer. After that it reopens where the user left it, within fixed min/max size limits.
-- Keyboard: Return or Escape quits (refused while a removal runs). If an ⓘ details bubble is open, the first Escape closes it; with text in the search field, Escape clears it instead. With a state filter chosen, the next Escape resets it to *All entries*. ⌘R refreshes the list. Return does nothing while a search is typed. Page Up, Page Down, Home and End scroll the list without clicking into it first (Home and End move the cursor only while the search field has text).
+- Keyboard: Return or Escape quits (refused while a removal runs or while the background items password dialog waits). If an ⓘ details bubble is open, the first Escape closes it; with text in the search field, Escape clears it instead. With a state filter chosen, the next Escape resets it to *All entries*. ⌘R refreshes the list. ⌘B shows the background items (macOS 13+). Return does nothing while a search is typed. Page Up, Page Down, Home and End scroll the list without clicking into it first (Home and End move the cursor only while the search field has text).
 - The search field has the keyboard focus when the application starts, so typing searches at once.
 - **Search** (the field under the title bar) filters all sections at once by file name or label (login applications by name). A collapsed section with matches opens by itself. A section's select-all box ticks only the matching rows.
 - **State filter:** the button left of the search field (filter icon and the current choice) shows *All entries*, only the *Login items* (the Login Applications section) or only jobs in one state: *Running jobs*, *Loaded (idle)*, *Not loaded* or *Disabled jobs* (a checkmark marks the active choice). It works together with the search text: a row must match both. A disabled job is normally not loaded too, so it shows under both *Not loaded* and *Disabled jobs*. A job whose state is unknown shows under *All entries* only (and under *Disabled jobs* if it is disabled). The choices are the `FILTER_TITLE_…` constants and the `StateFilter` enum in `Store.swift`. Ticked jobs stay ticked when a filter hides them and Remove still acts on every ticked job (its confirmation lists all of them).
@@ -38,7 +38,15 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 
   - The `anchor apple` test looks only at who signed the program (`--ignore-resources`), so it stays quick on big applications. Whether the files are intact is the **Signature valid** row. It reads *Not checked* if the verification takes longer than 20 sec (`CODESIGN_VERIFY_TIMEOUT_SECONDS` in `Inspector.swift`).
 - **Help → Daemon Slayer Help** opens a window with the bundled page `Resources/Help.html` (a clickable contents list, light and dark mode; Escape closes it). Closing the main window quits the application even if Help is still open.
-- **Daemon Slayer → Show Login Items** (⇧⌘L), in the application menu, opens System Settings → General → Login Items on macOS 13+, where background items can be switched off. On macOS 11–12 it opens Users & Groups, whose Login Items tab lists only apps.
+- **Daemon Slayer → Show Login Items & Extensions** (⇧⌘L), in the application menu, opens System Settings → General → Login Items on macOS 13+, where background items can be switched off. On macOS 11–12 it opens Users & Groups, whose Login Items tab lists only apps.
+- **Daemon Slayer → Analyze Background Items** (⌘B, macOS 13+) shows the *Allow in the Background* list of System Settings → General → Login Items in a window of its own (`BackgroundItems.swift`). It is read only: nothing can be switched, removed or saved.
+  - It runs `/usr/bin/sfltool dumpbtm` through the standard administrator password dialog, on every use. The application never sees the password. The text is read in memory and never written to disk.
+  - **One row** is an application or developer with its items or a single item of an unidentified developer. Rows are sorted by name. A green dot means allowed; a grey dot with 🚫 means switched off in System Settings. ⓘ lists each item: type, switch, whether it affects all users, file, executable, developer and Team ID. **Reveal in Finder** shows the application or the item's file.
+  - **What is read:** the dump's section for your account and the one for all users (UID -2). `developer` and `app` records only head a row; every other record is an item, matched to its head by `Parent Identifier`. The switch is the word `allowed` or `disallowed` in `Disposition`.
+  - **The text has no documented format** (checked on macOS 14). Field names are matched in any letter case with surrounding spaces ignored. If a record lacks an expected line or records no longer start as expected, the window says the list can't be read instead of showing part of it. The expected names are constants at the top of `BackgroundItems.swift`.
+  - **Limits:** a later macOS may record new kinds of entries, which would show as extra items. A row whose items have different switches shows as allowed (ⓘ shows each one).
+  - The password dialog is given up after 300 sec (`ADMIN_TIMEOUT_SECONDS` in `Shell.swift`, shared with Remove, Enable and Disable). Until it is answered the window's **Close**, **Quit** and the menu item stay greyed: enter the password or press Cancel in the dialog. Logging out or shutting down is held back the same way.
+  - **Removing something seen here:** if its file is a .plist in one of the three folders, remove or disable it in the main window. A single background entry can't be deleted.
 - **Right-click a job → Enable / Disable** (one job at a time; the .plist stays where it is):
   - **Disable** stops the job now (`launchctl bootout`) and keeps it from starting again at login or restart (`launchctl disable`, which launchd remembers).
   - **Enable** reverses that and loads the job now from its .plist (`launchctl enable` + `bootstrap`), exactly as at login: a job with RunAtLoad or KeepAlive starts at once, a job with a trigger (schedule, watched path…) waits for it. Also offered for a job that is simply not loaded.
@@ -60,7 +68,7 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 
 ## Safety guards
 - Only `.plist` files (ordinary files, links or pipes; never folders, devices or sockets) directly inside the three folders are ever touched. Genuine Apple jobs (`com.apple.*` and signed by Apple) are refused unless you unlocked one that runs an interpreter.
-- The application runs only `/bin/launchctl`, `/usr/bin/codesign` and `/usr/bin/osascript`, always with absolute paths, an argument list and a timeout.
+- The application runs only `/bin/launchctl`, `/usr/bin/codesign` and `/usr/bin/osascript`, always with absolute paths, an argument list and a timeout. The one other tool, `/usr/bin/sfltool dumpbtm` (Analyze Background Items), is a fixed command run through the administrator step; it only reads.
 - Login entries are removed only from the list, never from disk. With AppleScript the app's path or name is passed to the script as an argument, never written into it.
 - Root commands are built with every argument single-quoted. `mv -n` never overwrites anything.
 - A job is unloaded only after its .plist has left its folder, so a failed or cancelled removal leaves the job exactly as it was.
