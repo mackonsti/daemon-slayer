@@ -50,11 +50,22 @@ private let MENU_REFRESH = "Refresh List Contents"
 private let MENU_SERVICES = "Services"
 private let MENU_SHOW_ALL = "Show All"
 
-private let MENU_SHOW_LOGIN_ITEMS = "Show System Login Items"  // macOS 14 and earlier
-private let MENU_SHOW_LOGIN_ITEMS_15 = "Show Login Items & Extensions"  // macOS 15 and later
+private let MENU_SHOW_LOGIN_ITEMS = "Show System Login Items"   // macOS 14 and earlier
+private let MENU_SHOW_LOGIN_ITEMS_15 = "Show Login Items & Extensions"   // macOS 15 and later
 
-/// macOS 11–12: System Preferences › Users & Groups (Login Items is a tab there).
-private let USERS_GROUPS_PANE_URL = "x-apple.systempreferences:com.apple.preferences.users"
+/// macOS 11 & 12 only: System Preferences → Users & Groups. AppleScript selects its Login Items tab;
+/// if that fails (e.g. permission refused) opening the pane's file shows Users & Groups.
+private let USERS_GROUPS_PANE_PATH = "/System/Library/PreferencePanes/Accounts.prefPane"
+private let LOGIN_ITEMS_TAB_SCRIPT = """
+tell application "System Preferences"
+    activate
+    reveal anchor "startupItemsPref" of pane id "com.apple.preferences.users"
+end tell
+"""
+
+private let LOGIN_ITEMS_SCRIPT_FLAG = "-e"
+/// Long, because the first call waits for the user to answer the macOS permission question.
+private let LOGIN_ITEMS_TIMEOUT_SECONDS: TimeInterval = 120
 
 /// AppKit lifecycle (rather than SwiftUI `App`) so the menu bar and window behaviour
 /// can be controlled exactly on every macOS version from 11 onwards.
@@ -262,13 +273,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// Blocks zoom from the title-bar double-click and the Window menu as well.
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
 
-    /// System Settings › General › Login Items (macOS 13+, through Apple's own call, which follows
-    /// any renaming); on macOS 11–12 the Users & Groups pane, whose Login Items tab is one click away.
+    /// System Settings → General → Login Items (macOS 13+ through Apple's own call, which
+    /// follows any renaming); on macOS 11–12 the Login Items tab of the Users & Groups pane.
     @objc private func openLoginItems(_ sender: Any?) {
         if #available(macOS 13.0, *) {
             SMAppService.openSystemSettingsLoginItems()
-        } else if let url = URL(string: USERS_GROUPS_PANE_URL) {
-            NSWorkspace.shared.open(url)
+        } else {
+            DispatchQueue.global(qos: .userInitiated).async {   // never wait for osascript on the main thread
+                let result = Shell.run(TOOL_OSASCRIPT, [LOGIN_ITEMS_SCRIPT_FLAG, LOGIN_ITEMS_TAB_SCRIPT],
+                                timeout: LOGIN_ITEMS_TIMEOUT_SECONDS)
+                if result.status != 0 { NSWorkspace.shared.open(URL(fileURLWithPath: USERS_GROUPS_PANE_PATH)) }
+            }
         }
     }
 

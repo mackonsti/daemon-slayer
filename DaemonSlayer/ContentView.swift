@@ -185,7 +185,8 @@ struct ContentView: View {
                                     count: store.visibleItems(category).count, isBusy: store.isBusy,
                                     allSelected: Binding(get: { store.allSelected(category) },
                                                          set: { store.setAll(category, $0) }),
-                                    isCollapsed: collapsedBinding(category.id))) {
+                                    isCollapsed: collapsedBinding(category.id),
+                                    isTop: category == .userAgents && !store.showsLoginSection)) {
                             if !store.collapsed.contains(category.id) {
                                 let rows = store.visibleItems(category)
                                 if rows.isEmpty {
@@ -338,6 +339,11 @@ struct SectionHeader: View {
     @Binding var allSelected: Bool
     @Binding var isCollapsed: Bool
 
+    var isTop = false   // macOS draws its own line under the top header
+
+    /// macOS 11 & 12 only: their lists draw no line under the other headers.
+    private var needsDivider: Bool { if #available(macOS 13.0, *) { return false } else { return !isTop } }
+
     var body: some View {
         HStack(spacing: HEADER_SPACING) {
             Toggle("", isOn: $allSelected)
@@ -362,6 +368,7 @@ struct SectionHeader: View {
             .help(isCollapsed ? HELP_EXPAND : HELP_COLLAPSE)
             .accessibilityLabel(Text(isCollapsed ? HELP_EXPAND : HELP_COLLAPSE))
         }
+        .overlay(Group { if needsDivider { Divider().offset(y: HEADER_SPACING) } }, alignment: .bottom)
     }
 }
 
@@ -377,7 +384,7 @@ struct LoginSection: View {
                     count: rows.count, isBusy: store.isBusy,
                     allSelected: Binding(get: { store.allLoginItemsSelected },
                                          set: { store.setAllLoginItems($0) }),
-                    isCollapsed: $isCollapsed)) {
+                    isCollapsed: $isCollapsed, isTop: true)) {
             if !isCollapsed {
                 if !store.loginLoaded {
                     note(TEXT_LOGIN_LOADING)

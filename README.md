@@ -9,7 +9,7 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 - **Code-Signing:** builds are ad-hoc signed (no Apple Developer certificate), which is enough to run on any Mac. A copy downloaded from the internet is not notarized, so macOS blocks the first launch: open it once via System Settings → Privacy & Security → "Open Anyway" (macOS 11–12: System Preferences → Security & Privacy → General) or run `xattr -dr com.apple.quarantine "/Applications/Daemon Slayer.app"`.
 - **The app's name** is never typed into the Swift code: `APP_NAME` in `DaemonSlayerApp.swift` reads it from the bundle (`CFBundleName`, filled by Xcode from `PRODUCT_NAME`) and all window titles, menus and password prompts use it. The staging folder (`~/Library/Application Support/<app name>/Staging`) uses it too.
 - **Version & copyright** come from `Resources/Version.xcconfig` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`, `COPYRIGHT`). Write values there without quote marks: xcconfig files keep quotes as part of the value.
-- **Hardened runtime and entitlements:** the application is not sandboxed. It does use the hardened runtime (`ENABLE_HARDENED_RUNTIME`, one of the requirements for notarization), with a single entitlement in `Resources/DaemonSlayer.entitlements`: `com.apple.security.automation.apple-events`, needed by the AppleScript way of reading the login list. Removing files needs no entitlement. Don't add the App Sandbox: the application could not do its job inside it.
+- **Hardened runtime and entitlements:** the application is not sandboxed. It does use the hardened runtime (`ENABLE_HARDENED_RUNTIME`, one of the requirements for notarization), with a single entitlement in `Resources/DaemonSlayer.entitlements`: `com.apple.security.automation.apple-events`, needed by the AppleScript way of reading the login list and, on macOS 11–12, to select the Login Items tab. Removing files needs no entitlement. Don't add the App Sandbox: the application could not do its job inside it.
 
 ## What it does
 - The first launch opens the window centred on the screen under the mouse pointer. After that it reopens where the user left it, within fixed min/max size limits.
@@ -38,7 +38,7 @@ A small SwiftUI tool (macOS 11+) that lists launchd agents and daemons and can u
 
   - The `anchor apple` test looks only at who signed the program (`--ignore-resources`), so it stays quick on big applications. Whether the files are intact is the **Signature valid** row. It reads *Not checked* if the verification takes longer than 20 sec (`CODESIGN_VERIFY_TIMEOUT_SECONDS` in `Inspector.swift`).
 - **Help → Daemon Slayer Help** opens a window with the bundled page `Resources/Help.html` (a clickable contents list, light and dark mode; Escape closes it). Closing the main window quits the application even if Help is still open.
-- **Daemon Slayer → Show Login Items & Extensions** (⇧⌘L), in the application menu, opens System Settings → General → Login Items on macOS 13+, where background items can be switched off. On macOS 11–12 it opens Users & Groups, whose Login Items tab lists only apps.
+- **Daemon Slayer → Show Login Items & Extensions** (⇧⌘L), in the application menu, opens System Settings → General → Login Items on macOS 13+, where background items can be switched off. On macOS 11–12 it opens the Login Items tab of Users & Groups, which lists only apps. AppleScript selects the tab (`LOGIN_ITEMS_TAB_SCRIPT` in `DaemonSlayerApp.swift`); macOS asks once for permission to control System Preferences and if it is refused the pane opens on whatever tab it shows.
 - **Daemon Slayer → Analyze Background Items** (⌘B, macOS 13+) shows the *Allow in the Background* list of System Settings → General → Login Items in a window of its own (`BackgroundItems.swift`). It is read only: nothing can be switched, removed or saved.
   - It runs `/usr/bin/sfltool dumpbtm` through the standard administrator password dialog, on every use. The application never sees the password. The text is read in memory and never written to disk.
   - **One row** is an application or developer with its items or a single item of an unidentified developer. Rows are sorted by name. A green dot means allowed; a grey dot with 🚫 means switched off in System Settings. ⓘ lists each item: type, switch, whether it affects all users, file, executable, developer and Team ID. **Reveal in Finder** shows the application or the item's file.
@@ -99,7 +99,7 @@ To forget the saved settings: the window positions and sizes (main and Help wind
 defaults delete org.mackonsti.daemonslayer.app
 ```
 
-To forget the Automation permission (System Events), so that macOS asks again the next time the AppleScript way of reading the login list is used:
+To forget the Automation permissions (System Events and, on macOS 11–12, System Preferences), so that macOS asks again the next time they are needed:
 ```
 tccutil reset AppleEvents org.mackonsti.daemonslayer.app
 ```
